@@ -2040,20 +2040,33 @@ main.auth {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
   background: var(--surface);
-  white-space: pre-wrap;
-  font: inherit;
+}
+.report-sample p {
+  margin: 0;
+}
+/* Une valeur (« 38 min », « 12,4 Go ») ne se coupe jamais : la ligne passe à la ligne au « · ». */
+.report-part {
+  white-space: nowrap;
 }
 .reports-recap h2:focus {
   outline: none;
 }
 @media (max-width: 56.25rem) {
-  .reports-actions,
   .reports-add .field-control {
     flex-direction: column;
     align-items: stretch;
   }
-  .reports-actions > .btn,
   .reports-add .field-control > .btn {
+    justify-content: center;
+  }
+  /* Sous 900 px : pleine largeur, action principale (« Enregistrer », « Continuer ») en premier. */
+  .reports-view .wizard-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .reports-view .wizard-actions > .btn {
+    margin-left: 0;
+    min-height: 2.75rem;
     justify-content: center;
   }
 }

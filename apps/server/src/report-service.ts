@@ -1,3 +1,4 @@
+import type { ReportCounts, StatusRow } from '@backup365/core';
 import { MailSendError, type Mailer, type MailerStatus } from './graph-mailer.js';
 import {
   alertMessage,
@@ -61,6 +62,11 @@ export interface ReportServiceOptions {
   plans: SqlitePlanStore;
   mailer: Mailer;
   logger: { error(obj: Record<string, unknown>, msg: string): void };
+  /**
+   * Lignes de la page Sources (`undefined` sans catalogue) : le rapport juge les plans comme
+   * Plans de protection et État des sources.
+   */
+  rows?: () => Promise<StatusRow[] | undefined>;
   now?: () => Date;
   tickMs?: number;
 }
@@ -114,9 +120,35 @@ export class ReportService {
     return true;
   }
 
-  summary(frequency: ReportFrequency, now = this.now()): ReportSummary {
+  async summary(
+    frequency: ReportFrequency,
+    now = this.now(),
+    rows?: readonly StatusRow[],
+  ): Promise<ReportSummary> {
     const { plans } = this.options;
-    return summarize(plans.list(), (id) => plans.listRuns(id, RUNS_PER_PLAN), now, frequency);
+    return summarize(
+      plans.list(),
+      (id) => plans.listRuns(id, RUNS_PER_PLAN),
+      now,
+      frequency,
+      rows ?? (await this.options.rows?.()),
+    );
+  }
+
+  /** Compteurs du prochain rapport, pour chaque fréquence : l'aperçu de Réglages, sans nom de plan. */
+  async preview(): Promise<Record<ReportFrequency, ReportCounts>> {
+    const now = this.now();
+    // Le catalogue est lu une fois pour les deux fréquences.
+    const rows = await this.options.rows?.();
+    const counts = async (frequency: ReportFrequency): Promise<ReportCounts> => {
+      const { plans, runs, failures, volumeBytes, durationMs } = await this.summary(
+        frequency,
+        now,
+        rows,
+      );
+      return { plans, runs, failures, volumeBytes, durationMs };
+    };
+    return { weekly: await counts('weekly'), daily: await counts('daily') };
   }
 
   private async send(kind: SendKind, message: MailMessage): Promise<SendOutcome> {
@@ -148,12 +180,12 @@ export class ReportService {
   }
 
   /** « Envoyer un essai » : le rapport du moment, aux adresses saisies (pas encore enregistrées). */
-  sendTest(to: string[], frequency: ReportFrequency): Promise<SendOutcome> {
+  async sendTest(to: string[], frequency: ReportFrequency): Promise<SendOutcome> {
     const now = this.now();
     return this.send('test', {
       to,
       subject: 'backup365 : essai de rapport par mail',
-      text: reportText(this.summary(frequency, now), now, frequency),
+      text: reportText(await this.summary(frequency, now), now, frequency),
     });
   }
 
@@ -181,7 +213,7 @@ export class ReportService {
         (await this.deliver('report', {
           to,
           subject: reportSubject(settings.frequency),
-          text: reportText(this.summary(settings.frequency, now), now, settings.frequency),
+          text: reportText(await this.summary(settings.frequency, now), now, settings.frequency),
         }));
       if (!sent) return;
       store.markReport(now.toISOString());

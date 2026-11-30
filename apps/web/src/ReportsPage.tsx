@@ -203,7 +203,7 @@ export function ReportsPage() {
       ) : (
         <ReportsRecap
           settings={settings}
-          plans={view.plans}
+          preview={view.preview[draft.frequency]}
           saving={busy === 'save'}
           error={saveError}
           onSave={onSave}

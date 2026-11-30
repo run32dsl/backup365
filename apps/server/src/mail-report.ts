@@ -1,4 +1,10 @@
-import { planCompliance } from '@backup365/core';
+import {
+  alignCompliance,
+  planCompliance,
+  reportCountLines,
+  type ReportCounts,
+  type StatusRow,
+} from '@backup365/core';
 import type { StoredPlan, StoredRun } from './sqlite/sqlite-plan-store.js';
 import type { ReportFrequency } from './sqlite/sqlite-report-store.js';
 
@@ -9,14 +15,11 @@ export interface MailMessage {
   text: string;
 }
 
-/** Ce que contient un rapport : des compteurs, des durées et l'état des plans, rien d'autre. */
-export interface ReportSummary {
-  plans: { total: number; compliant: number; late: number; failed: number };
-  runs: number;
-  failures: number;
-  /** Taille des données protégées par les exécutions réussies de la période, en octets. */
-  volumeBytes: number;
-  durationMs: number;
+/**
+ * Ce que contient un rapport : les compteurs (mis en forme par `reportCountLines`, comme l'aperçu
+ * de Réglages) et l'état de chaque plan, rien d'autre.
+ */
+export interface ReportSummary extends ReportCounts {
   perPlan: {
     name: string;
     state: 'compliant' | 'late' | 'failed';
@@ -29,41 +32,23 @@ const STATE_LABELS = { compliant: 'à jour', late: 'en retard', failed: 'en éch
 
 const PERIOD_MS: Record<ReportFrequency, number> = { daily: 86_400_000, weekly: 7 * 86_400_000 };
 
-const number = (value: number, digits = 0): string =>
-  value.toLocaleString('fr-FR', { maximumFractionDigits: digits, minimumFractionDigits: digits });
-
-/** `12,4 Go`, `830 Mo`, `0 o` : unités décimales, comme le reste de la console. */
-export function volumeText(bytes: number): string {
-  const units = ['o', 'Ko', 'Mo', 'Go', 'To'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1000 && unit < units.length - 1) {
-    value /= 1000;
-    unit += 1;
-  }
-  return `${number(value, unit >= 3 ? 1 : 0)} ${units[unit]}`;
-}
-
-/** `38 min`, `2 h 05 min`, `moins d'1 min`. */
-export function durationText(ms: number): string {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return 'moins d’1 min';
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
-}
-
 /** `jj/mm/aaaa hh:mm` en UTC. */
 export function utcText(at: Date): string {
   const iso = at.toISOString();
   return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)} ${iso.slice(11, 16)}`;
 }
 
-/** Compte les plans par état et les exécutions commencées dans la période qui finit à `now`. */
+/**
+ * Compte les plans par état et les exécutions commencées dans la période qui finit à `now`.
+ * `rows` (lignes de la page Sources) juge chaque plan comme Plans de protection et État des
+ * sources : un plan dont une source couverte est en retard n'est pas « à jour ».
+ */
 export function summarize(
   plans: readonly StoredPlan[],
   runsOf: (planId: string) => readonly StoredRun[],
   now: Date,
   frequency: ReportFrequency,
+  rows?: readonly StatusRow[],
 ): ReportSummary {
   const since = now.getTime() - PERIOD_MS[frequency];
   const summary: ReportSummary = {
@@ -76,7 +61,7 @@ export function summarize(
   };
   for (const plan of plans) {
     const all = runsOf(plan.id);
-    const state = planCompliance(plan.rpoHours, all, now).state;
+    const state = alignCompliance(planCompliance(plan.rpoHours, all, now), plan, rows).state;
     summary.plans[state] += 1;
     const inPeriod = all.filter((r) => r.status !== 'running' && Date.parse(r.startedAt) >= since);
     const failures = inPeriod.filter((r) => r.status === 'failed').length;
@@ -101,15 +86,10 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ?
 /** Corps du rapport : identique pour le rapport périodique et pour l'essai. */
 export function reportText(summary: ReportSummary, now: Date, frequency: ReportFrequency): string {
   const period = frequency === 'weekly' ? 'des 7 derniers jours' : 'des dernières 24 heures';
-  const { plans } = summary;
   const lines = [
     `Rapport de sauvegarde backup365 ${period}, arrêté le ${utcText(now)} UTC.`,
     '',
-    plans.total === 0
-      ? 'Aucun plan de protection : le rapport est vide.'
-      : `Plans : ${plans.compliant} à jour · ${plans.late} en retard · ${plans.failed} en échec`,
-    `Exécutions : ${summary.runs}, dont ${plural(summary.failures, 'échec', 'échecs')}`,
-    `Volume sauvegardé : ${volumeText(summary.volumeBytes)} · Durée : ${durationText(summary.durationMs)}`,
+    ...reportCountLines(summary),
   ];
   if (summary.perPlan.length > 0) {
     lines.push('', 'Par plan de protection :');

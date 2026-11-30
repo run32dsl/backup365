@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { alertMessage, durationText, reportText, summarize, volumeText } from './mail-report.js';
+import { reportCountLines, type StatusRow } from '@backup365/core';
+import { alertMessage, reportText, summarize } from './mail-report.js';
 import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 
 const base = {
@@ -47,9 +48,12 @@ describe('mail report content', () => {
     expect(summary).toMatchObject({ runs: 2, failures: 1, volumeBytes: 12_400_000_000 });
     expect(summary.durationMs).toBe(38 * 60_000);
     const text = reportText(summary, now, 'weekly');
-    expect(text).toContain('Plans : 1 à jour · 0 en retard · 1 en échec');
-    expect(text).toContain('Exécutions : 2, dont 1 échec');
-    expect(text).toContain('Volume sauvegardé : 12,4 Go · Durée : 38 min');
+    // Espaces insécables dans les valeurs : « 12,4 Go » et « 38 min » ne se coupent jamais.
+    const plain = text.replaceAll(' ', ' ');
+    expect(plain).toContain('Plans : 1 à jour · 0 en retard · 1 en échec');
+    expect(plain).toContain('Exécutions : 2, dont 1 échec');
+    expect(plain).toContain('Volume sauvegardé : 12,4 Go · Durée : 38 min');
+    expect(text).toContain('12,4 Go · Durée : 38 min');
     expect(text).toContain('- Comptabilité : en échec · 1 exécution · 1 échec');
   });
 
@@ -78,10 +82,33 @@ describe('mail report content', () => {
     expect(text).toContain('Aucun plan de protection : le rapport est vide.');
   });
 
-  it('formats volumes and durations in French', () => {
-    expect(volumeText(0)).toBe('0 o');
-    expect(volumeText(830_000_000)).toBe('830 Mo');
-    expect(durationText(30_000)).toBe('moins d’1 min');
-    expect(durationText(125 * 60_000)).toBe('2 h 05 min');
+  it('judges plans as Plans de protection and Sources do: a late covered source makes it late', () => {
+    const plans = fixture();
+    const row: StatusRow = {
+      kind: 'mailbox',
+      sourceId: 'marie.durand@exemple.invalid',
+      displayName: 'Source',
+      workload: 'mail',
+      lastSnapshotAt: at(22),
+      ageHours: 53,
+      state: 'stale',
+    };
+    const runsOf = (id: string) => plans.listRuns(id, 500);
+    expect(summarize(plans.list(), runsOf, now, 'weekly').plans).toMatchObject({
+      compliant: 1,
+      late: 0,
+    });
+    expect(summarize(plans.list(), runsOf, now, 'weekly', [row]).plans).toMatchObject({
+      compliant: 0,
+      late: 1,
+      failed: 1,
+    });
+  });
+
+  it('writes the same counter lines as the Settings preview, for the same counters', () => {
+    const plans = fixture();
+    const summary = summarize(plans.list(), (id) => plans.listRuns(id, 500), now, 'weekly');
+    const preview = reportCountLines(summary).join('\n');
+    expect(reportText(summary, now, 'weekly')).toContain(`\n\n${preview}\n`);
   });
 });

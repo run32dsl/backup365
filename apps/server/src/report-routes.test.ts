@@ -65,6 +65,42 @@ const settings = {
   failureAlert: true,
 };
 
+describe('report preview', () => {
+  it('judges plans with the Sources rows, read once, and gives counters only', async () => {
+    const plans = SqlitePlanStore.open(':memory:');
+    const plan = plans.create({ ...base, name: 'Direction', selection: ['m@exemple.invalid'] });
+    const now = new Date();
+    const run = plans.startRun(plan.id, 'm@exemple.invalid', now.toISOString())!;
+    plans.finishRun(run, 'success', now.toISOString(), undefined, { sourceBytes: 1000 });
+    let reads = 0;
+    const reports = new ReportService({
+      store: SqliteReportStore.open(':memory:'),
+      plans,
+      mailer: fakeMailer().mailer,
+      logger: { error: () => undefined },
+      now: () => now,
+      rows: () => {
+        reads += 1;
+        return Promise.resolve([
+          {
+            kind: 'mailbox',
+            sourceId: 'm@exemple.invalid',
+            displayName: 'Source',
+            workload: 'mail',
+            lastSnapshotAt: now.toISOString(),
+            ageHours: 60,
+            state: 'stale',
+          },
+        ]);
+      },
+    });
+    const preview = await reports.preview();
+    expect(reads).toBe(1);
+    expect(preview.weekly.plans).toEqual({ total: 1, compliant: 0, late: 1, failed: 0 });
+    expect(JSON.stringify(preview)).not.toMatch(/Direction|@/u);
+  });
+});
+
 describe('/api/reports', () => {
   it('saves the settings once audited, without the addresses in the audit log', async () => {
     const { app, audit } = setup();
@@ -83,6 +119,10 @@ describe('/api/reports', () => {
       mailer: { state: 'ready' },
       lastSend: null,
       plans: 0,
+      preview: {
+        weekly: { plans: { total: 0, compliant: 0, late: 0, failed: 0 }, runs: 0, failures: 0 },
+        daily: { plans: { total: 0 }, runs: 0 },
+      },
     });
   });
 

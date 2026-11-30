@@ -138,3 +138,10 @@ export {
   classifyBackup,
   recordedBackupResult,
 } from './backup-result.js';
+export {
+  REPORT_SEPARATOR,
+  durationText,
+  reportCountLines,
+  volumeText,
+  type ReportCounts,
+} from './report-text.js';

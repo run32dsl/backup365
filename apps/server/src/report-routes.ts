@@ -64,6 +64,7 @@ export function registerReportRoutes(
       mailer: await service.mailerStatus(),
       lastSend: service.lastSend(),
       plans: service.planCount(),
+      preview: await service.preview(),
     };
   });
 
