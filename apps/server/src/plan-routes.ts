@@ -42,6 +42,7 @@ function changedFields(before: StoredPlan, after: StoredPlan): string {
     'rtoHours',
     'retentionDays',
     'gdprJustification',
+    'requireLock',
   ] as const;
   const changed = keys.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
   return changed.length === 0 ? 'unchanged' : `changed:${changed.join(',')}`;

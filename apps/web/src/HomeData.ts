@@ -1,4 +1,4 @@
-import type { StatusReport } from '@backup365/core';
+import type { ObjectLock, StatusReport } from '@backup365/core';
 import { useCallback, useState } from 'react';
 import { fetchRuns, type RunItem } from './activities/runs.js';
 import { LATEST_RESULTS, coverageOf, type Coverage } from './HomeCoverage.js';
@@ -13,6 +13,8 @@ export interface HomeData {
   events: RunItem[] | 'loading' | 'error';
   /** Stockage bloqué, lu sur la même réponse que la couverture (administrateur, #612). */
   storageBlocked?: boolean;
+  /** Verrouillage des sauvegardes, lu sur la même réponse (administrateur, #652) ; `null` : inconnu. */
+  objectLock?: ObjectLock | null;
   /** Nom de chaque boîte, lu comme Activités : la source de « Derniers événements » (#636). */
   names?: ReadonlyMap<string, string>;
 }
@@ -29,6 +31,7 @@ export function useHomeData(admin: boolean): HomeData & {
   const [plans, setPlans] = useState<HomeData['plans']>('loading');
   const [events, setEvents] = useState<HomeData['events']>('loading');
   const [blocked, setBlocked] = useState(false);
+  const [objectLock, setObjectLock] = useState<ObjectLock | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
   const loadEvents = useCallback(() => {
     if (!admin) return;
@@ -43,6 +46,7 @@ export function useHomeData(admin: boolean): HomeData & {
       (report: StatusReport) => {
         setCoverage(coverageOf(report.rows));
         setBlocked(storageBlocked(report));
+        setObjectLock(report.storage?.objectLock ?? null);
       },
       () => setCoverage('error'),
     );
@@ -54,5 +58,14 @@ export function useHomeData(admin: boolean): HomeData & {
     }
     loadEvents();
   }, [admin, loadEvents]);
-  return { coverage, plans, events, storageBlocked: blocked, names, load, loadEvents };
+  return {
+    coverage,
+    plans,
+    events,
+    storageBlocked: blocked,
+    objectLock,
+    names,
+    load,
+    loadEvents,
+  };
 }

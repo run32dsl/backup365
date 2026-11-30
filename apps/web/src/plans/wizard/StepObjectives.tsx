@@ -3,6 +3,8 @@ import {
   JUSTIFICATION_HELP,
   JUSTIFICATION_PLACEHOLDER,
   OBJECTIVE_LABELS,
+  REQUIRE_LOCK_HELP,
+  REQUIRE_LOCK_LABEL,
   RETENTION_CHOICES,
   RPO_CHOICES,
   RTO_CHOICES,
@@ -92,6 +94,24 @@ export function StepObjectives({
           patch({ justification: e.currentTarget.value });
         }}
       />
+      <fieldset className="choices">
+        <legend>{OBJECTIVE_LABELS.lock}</legend>
+        <label className="choice">
+          <input
+            type="checkbox"
+            name="require-lock"
+            checked={form.requireLock}
+            aria-describedby="require-lock-help"
+            onChange={(e) => {
+              patch({ requireLock: e.currentTarget.checked });
+            }}
+          />
+          <span>{REQUIRE_LOCK_LABEL}</span>
+        </label>
+        <p id="require-lock-help" className="field-help">
+          {REQUIRE_LOCK_HELP}
+        </p>
+      </fieldset>
     </>
   );
 }

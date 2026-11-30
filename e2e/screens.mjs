@@ -223,6 +223,8 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
       ...real[0],
       id: `plan-${i}`,
       name: p.name,
+      // Le plan de démo copié exige le verrouillage (#652) : pas ici, l'avertissement a sa capture.
+      requireLock: false,
       dataTypes: p.dataTypes,
       rpoHours: p.rpoHours ?? 24,
       compliance: {
@@ -1231,6 +1233,46 @@ export const SCREENS = [
       await page.reload();
       await page.getByRole('alert').first().getByText(STORAGE_BLOCKED, { exact: true }).waitFor();
       await page.getByRole('heading', { name: 'Stockage' }).waitFor();
+    },
+  },
+  {
+    // Démo (#652) : le bucket a le verrouillage sans durée, rien n'est verrouillé ; conséquence et lien.
+    name: 'sources-verrouillage-sans-duree',
+    hash: '#/sources',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('heading', { name: 'Protection contre l’effacement' }).waitFor();
+      await page.getByText('aucune durée n’est réglée').waitFor();
+      await page.getByText(/section «\s*Sauvegardes inaltérables\s*»/u).waitFor();
+    },
+  },
+  {
+    // Verrouillage actif (#652) : la réponse de démo est modifiée, 30 jours en mode conformité.
+    name: 'sources-verrouillage-actif',
+    hash: '#/sources',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.route('**/api/status', async (route) => {
+        const res = await route.fetch();
+        const body = await res.json();
+        body.storage = {
+          ...body.storage,
+          objectLock: { state: 'active', days: 30, mode: 'compliance' },
+        };
+        await route.fulfill({ response: res, json: body });
+      });
+      await page.reload();
+      await page.getByText('verrouillée pendant 30 jours').waitFor();
+    },
+  },
+  {
+    // Un plan exige le verrouillage, le stockage de démo ne l'offre pas (#652) : avertissement.
+    name: 'accueil-verrouillage-exige',
+    hash: '#/',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByText('Sauvegardes sans protection contre l’effacement').waitFor();
+      await page.getByText(/Boîte direction, quotidien.*exige/u).waitFor();
     },
   },
   {

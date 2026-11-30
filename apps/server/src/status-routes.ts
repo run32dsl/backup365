@@ -94,8 +94,9 @@ export function registerStatusRoutes(
     const admin = req.session?.role === 'admin';
     // Écritures conditionnelles du stockage : le détail est une question d'exploitation, réservée
     // aux administrateurs ; les autres rôles n'apprennent que la suspension des restaurations
-    // (#614). La sonde (jamais rejetée, mise en cache) tourne pendant la lecture du catalogue.
-    const probe = options.storage?.conditionalWrites();
+    // (#614). Le verrouillage des sauvegardes (#652) suit la même règle. La sonde (jamais rejetée,
+    // mise en cache) tourne pendant la lecture du catalogue.
+    const probe = options.storage?.state();
     const catalogReport = await buildStatusReport(catalog, options.workloads, options.maxAgeHours);
     // Conformité des plans : réservée aux administrateurs par décision du PO du 2026-11-16, en
     // attente de #86, donc absente pour tout autre rôle et sans session ; absente sans base des plans, `null` si elle ne répond pas.
@@ -109,12 +110,17 @@ export function registerStatusRoutes(
           services: serviceSummaries(store, rows, options.maxAgeHours, req.log),
         }
       : catalogReport;
-    const conditionalWrites = probe ? await probe : undefined;
+    const checked = probe ? await probe : undefined;
+    const conditionalWrites =
+      checked === undefined ? undefined : (checked?.conditionalWrites ?? null);
     const base =
       conditionalWrites === undefined
         ? withPlans
         : admin
-          ? { ...withPlans, storage: { conditionalWrites } }
+          ? {
+              ...withPlans,
+              storage: { conditionalWrites, objectLock: checked?.objectLock ?? null },
+            }
           : { ...withPlans, restoreSuspended: conditionalWrites === 'ignored' };
     const report = options.auditAnchor
       ? {

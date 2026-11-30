@@ -366,7 +366,15 @@ export function Home({ admin = false }: { admin?: boolean }) {
       <div role="status" className="sr-only">
         {retried.current ? announcementOf(state) : ''}
       </div>
-      {admin && <HomeAlerts blocked={blocked} config={config} plans={data.plans} listed={listed} />}
+      {admin && (
+        <HomeAlerts
+          blocked={blocked}
+          config={config}
+          plans={data.plans}
+          listed={listed}
+          objectLock={data.objectLock ?? null}
+        />
+      )}
       <OverviewView
         state={overview}
         admin={admin}

@@ -56,7 +56,7 @@ export interface StatusReport {
    * refuse-t-il les écritures conditionnelles (`checkStorage()` du SDK 7.3.0) ? `null` si la
    * vérification a échoué.
    */
-  storage?: { conditionalWrites: ConditionalWrites | null };
+  storage?: { conditionalWrites: ConditionalWrites | null; objectLock?: ObjectLock | null };
   /**
    * Ajouté par `GET /api/status` pour les autres rôles, avec un stockage configuré : vrai si le
    * stockage est bloqué, donc toute restauration refusée (#614). Aucun détail d'exploitation.
@@ -72,6 +72,23 @@ export interface StatusReport {
  * écrire (pas encore de bucket, ou pas de droit d'écriture).
  */
 export type ConditionalWrites = 'supported' | 'ignored' | 'not_probed';
+
+/**
+ * Verrouillage des sauvegardes contre l'effacement (Object Lock du bucket, lu par `checkStorage()`
+ * du SDK 7.3.0, issue #652). La console ne demande aucune rétention par exécution (ADR 0019) :
+ * seule la rétention par défaut du bucket verrouille ce qui y est écrit.
+ *
+ * - `active` : Object Lock activé avec une rétention par défaut de `days` jours, en mode
+ *   `governance` (un compte du stockage muni d'un droit spécial peut encore effacer) ou
+ *   `compliance` (personne ne peut effacer avant la fin).
+ * - `no_retention` : Object Lock activé, sans rétention par défaut : rien n'est verrouillé.
+ * - `off` : le bucket n'a pas Object Lock (il ne peut plus l'obtenir).
+ *
+ * `null` dans le rapport : état inconnu (vérification impossible, bucket pas encore créé).
+ */
+export type ObjectLock =
+  | { state: 'active'; days: number; mode: 'governance' | 'compliance' }
+  | { state: 'no_retention' | 'off' };
 
 /**
  * État d'une sauvegarde. Un instantané daté du futur (horloges décalées) compte pour un âge nul ;
