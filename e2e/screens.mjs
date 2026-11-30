@@ -1330,6 +1330,57 @@ export const SCREENS = [
     },
   },
   {
+    // Jetons d'API (issue #657) : un jeton actif déjà utilisé, un jeton révoqué (démo).
+    name: 'jetons',
+    hash: '#/jetons',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByText('Ancien script de suivi').waitFor();
+    },
+  },
+  {
+    // Jeton créé : sa valeur s'affiche cette seule fois. Réponse simulée : chaque largeur rejoue
+    // l'écran sans ajouter de jeton.
+    name: 'jetons-cree',
+    hash: '#/jetons',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByText('Ancien script de suivi').waitFor();
+      await page.route('**/api/api-tokens', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({
+              status: 201,
+              json: {
+                token: 'b365_exempleFictifNePasUtiliser0123456789abcdefgh',
+                info: {
+                  id: '00000000-0000-4000-8000-000000000003',
+                  name: 'Tableau de bord de l’infogérant',
+                  createdBy: 'admin-demo',
+                  createdAt: '2026-12-01T09:00:00.000Z',
+                  expiresAt: '2027-03-01T09:00:00.000Z',
+                  revokedAt: null,
+                  lastUsedAt: null,
+                },
+              },
+            })
+          : route.fallback(),
+      );
+      await page.getByLabel('Nom du jeton').fill('Tableau de bord de l’infogérant');
+      await page.getByRole('button', { name: 'Créer le jeton' }).click();
+      await page.getByText('Jeton créé : copiez-le maintenant').waitFor();
+    },
+  },
+  {
+    // Révocation : confirmation avant de couper l'accès, définitive.
+    name: 'jetons-revoquer',
+    hash: '#/jetons',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: /^Révoquer le jeton/ }).click();
+      await page.getByRole('dialog').waitFor();
+    },
+  },
+  {
     // Dossier de conformité (#658), étape 3 : récapitulatif avant génération.
     name: 'conformite-verifier',
     hash: '#/conformite',

@@ -54,7 +54,7 @@ export function RestoreSourceNav({ current }: { current: 'mail' | 'onedrive' | '
 export function SettingsNav({
   current,
 }: {
-  current: 'accounts' | 'reports' | 'webhook' | 'compliance';
+  current: 'accounts' | 'reports' | 'webhook' | 'tokens' | 'compliance';
 }) {
   return (
     <SubNav
@@ -63,6 +63,7 @@ export function SettingsNav({
         { href: '#/comptes', label: 'Comptes', current: current === 'accounts' },
         { href: '#/rapports', label: 'Rapports par mail', current: current === 'reports' },
         { href: '#/supervision', label: 'Supervision', current: current === 'webhook' },
+        { href: '#/jetons', label: 'Jetons d’API', current: current === 'tokens' },
         { href: '#/conformite', label: 'Conformité', current: current === 'compliance' },
       ]}
     />

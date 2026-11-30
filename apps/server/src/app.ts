@@ -44,6 +44,8 @@ import { registerSearchRoutes } from './search-routes.js';
 import { registerWebRoutes } from './static-web.js';
 import { registerWebhookRoutes } from './webhook-routes.js';
 import type { WebhookService } from './webhook-service.js';
+import type { ApiTokenService } from './api-token.js';
+import { registerApiTokenRoutes } from './api-token-routes.js';
 import { registerOverviewRoutes } from './overview-routes.js';
 import { registerStatusRoutes, type StatusOptions } from './status-routes.js';
 
@@ -79,6 +81,8 @@ export interface AppOptions {
   reports?: ReportService;
   /** Webhook de supervision (issue #655) ; absent si sa base est illisible (503). */
   webhook?: WebhookService;
+  /** Jetons d'API en lecture de l'état (issue #657) ; absents si leur base est illisible (503). */
+  apiTokens?: ApiTokenService;
   /** Restauration de mails ; absente, elle n'est pas configurée (503, bouton désactivé). */
   restore?: RestoreService;
   /** Parcours des OneDrive sauvegardés ; absent tant que le stockage n'est pas configuré. */
@@ -145,6 +149,7 @@ export function buildApp({
   planScheduler,
   reports,
   webhook,
+  apiTokens,
   restore,
   drive,
   driveRestore,
@@ -206,7 +211,7 @@ export function buildApp({
   // Aucun message d'erreur interne (moteur SQLite, chemin) ne sort : 500 générique.
   app.setErrorHandler((err, _req, reply) => sendError(err, reply));
   registerOriginGuard(app, audit);
-  registerAuthHook(app, auth);
+  registerAuthHook(app, auth, { service: apiTokens, audit });
   app.get('/api/health', () => healthResponse(version, demo));
   void app.register((scope, _opts, done) => {
     registerAuthRoutes(scope, auth, audit);
@@ -229,6 +234,7 @@ export function buildApp({
     registerConfigurationRoutes(scope, { backupConfigured, workloads: status.workloads });
     registerReportRoutes(scope, reports, audit);
     registerWebhookRoutes(scope, webhook, audit);
+    registerApiTokenRoutes(scope, apiTokens, audit);
     done();
   });
   void app.register((scope, _opts, done) => {

@@ -2095,6 +2095,26 @@ main.auth {
   }
 }
 
+/* Réglages › Jetons d'API (#657) : tableau plus large que le formulaire, valeur affichée en entier. */
+.tokens-view > .data-table {
+  max-width: 56rem;
+}
+.token-label {
+  margin: var(--space-3) 0 var(--space-1);
+  font-weight: 600;
+}
+.token-value {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+  margin-bottom: var(--space-3);
+}
+
 /* Réglages › Conformité (#658) : périodes empilées, fichiers à télécharger, état du journal. */
 .compliance-period .choice-row {
   flex-direction: column;

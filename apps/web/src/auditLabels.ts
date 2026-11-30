@@ -58,6 +58,15 @@ const REASON_LABELS: Record<string, string> = {
   confirmation_mismatch: 'Confirmation incorrecte',
   out_of_scope: 'Boîte hors des boîtes autorisées',
   'mailbox_scope:*': 'Boîtes autorisées : toutes',
+  // Jetons d'API (issue #657).
+  'token=create;days=30': 'Jeton d’API créé, valable 30 jours',
+  'token=create;days=90': 'Jeton d’API créé, valable 90 jours',
+  'token=create;days=365': 'Jeton d’API créé, valable 365 jours',
+  'token=revoke': 'Jeton d’API révoqué',
+  api_token: 'Lecture de l’état par un jeton d’API',
+  token_scope: 'Jeton d’API : route non autorisée',
+  token_expired: 'Jeton d’API expiré',
+  token_revoked: 'Jeton d’API révoqué',
 };
 
 const SCOPE_PREFIX = 'mailbox_scope:';

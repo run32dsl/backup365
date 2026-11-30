@@ -5,13 +5,15 @@ import { parsePlansHash } from '../plans.js';
 import { RUNS_HASH, parseRunsHash } from '../activities/runs.js';
 import { REPORTS_HASH } from '../reports.js';
 import { WEBHOOK_HASH } from '../webhook.js';
+import { API_TOKENS_HASH } from '../apiTokens.js';
 import { COMPLIANCE_HASH } from '../compliance.js';
 import { COMPONENTS_HASH, LEGACY_STATUS_HASH, STATUS_HASH, TOTP_HASH } from '../routes.js';
 
 /**
  * Écran demandé par l'ancre de l'URL : `#/audit` le journal, `#/activites` les exécutions des
  * plans, `#/search` la recherche, `#/comptes` les comptes, `#/rapports` les rapports par mail,
- * `#/supervision` le webhook de supervision, `#/conformite` le dossier de conformité,
+ * `#/supervision` le webhook de supervision, `#/jetons` les jetons d'API, `#/conformite` le
+ * dossier de conformité,
  * `#/password` le changement de mot de
  * passe, `#/double-authentification` celle du compte connecté, `#/mail/<boîte>/<message>` la fiche d'un mail, `#/onedrive/<compte>/<chemin>` la
  * restauration OneDrive, `#/sharepoint/<site>/<granularité>` la restauration SharePoint, tout le
@@ -26,6 +28,7 @@ export function screenOf(
   | 'accounts'
   | 'reports'
   | 'webhook'
+  | 'tokens'
   | 'compliance'
   | 'plans'
   | 'status'
@@ -45,6 +48,7 @@ export function screenOf(
   if (hash === '#/comptes') return 'accounts';
   if (hash === REPORTS_HASH) return 'reports';
   if (hash === WEBHOOK_HASH) return 'webhook';
+  if (hash === API_TOKENS_HASH) return 'tokens';
   if (hash === COMPLIANCE_HASH) return 'compliance';
   if (hash === STATUS_HASH) return 'status';
   if (hash === '#/password') return 'password';
@@ -68,6 +72,7 @@ export function screenFor(
   return (screen === 'accounts' ||
     screen === 'reports' ||
     screen === 'webhook' ||
+    screen === 'tokens' ||
     screen === 'compliance' ||
     screen === 'status') &&
     !admin
@@ -127,6 +132,7 @@ export function navEntries(screen: ReturnType<typeof screenFor>, admin: boolean)
         screen === 'accounts' ||
         screen === 'reports' ||
         screen === 'webhook' ||
+        screen === 'tokens' ||
         screen === 'compliance' ||
         screen === 'forbidden',
     });
