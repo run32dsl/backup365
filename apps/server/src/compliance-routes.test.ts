@@ -1,0 +1,421 @@
+import type { AuditEvent, AuditLog } from '@backup365/core';
+import { describe, expect, it } from 'vitest';
+import { buildApp } from './app.js';
+import {
+  COMPLIANCE_RESOURCE,
+  NOT_SET,
+  accessRow,
+  parsePeriod,
+  planSheet,
+  storageDescription,
+} from './compliance-dossier.js';
+import { csvCell, escapeHtml } from './compliance-render.js';
+import { SqliteAuditLog } from './sqlite/sqlite-audit-log.js';
+import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
+import { buildTestApp, testAuth } from './test-support.js';
+
+const REASON = 'Ticket INC-12345 : contrôle annuel DPO';
+const TODAY = new Date().toISOString().slice(0, 10);
+const BODY = { from: '2026-01-01', to: TODAY, reason: REASON };
+
+interface ExportResult {
+  generatedAt: string;
+  integrity: { ok: boolean; entries: number; brokenAt?: number; sentence: string };
+  files: { kind: string; name: string; type: string; content: string }[];
+}
+
+/**
+ * Journal peuplé d'accès dont les cibles et motifs techniques portent des contenus qui ne doivent
+ * jamais sortir : objet de mail, chemin et nom de fichier, critères de recherche.
+ */
+async function seededAudit() {
+  const audit = SqliteAuditLog.open(':memory:');
+  const at = '2026-06-10T08:00:00.000Z';
+  const events: AuditEvent[] = [
+    { at, actor: 'alice', action: 'auth.login', resource: 'session' },
+    {
+      at,
+      actor: 'alice',
+      action: 'item.open',
+      resource: 'mail',
+      target: 'box@x.test/msg-SECRET-1',
+    },
+    {
+      at,
+      actor: 'alice',
+      action: 'item.export',
+      resource: 'mail',
+      target: 'box@x.test/msg-SECRET-1',
+      count: 1,
+      reason: 'Demande RH',
+    },
+    {
+      at,
+      actor: 'dpo',
+      action: 'list.view',
+      resource: 'mail.search.all',
+      target: 'address=paul%40x.test;subject=Facture%20Dupuis',
+      count: 3,
+      reason: 'Demande d’accès',
+    },
+    {
+      at,
+      actor: 'alice',
+      action: 'list.view',
+      resource: 'onedrive.items',
+      target: 'owner@x.test/Dossier RH/salaires-2026.xlsx',
+      count: 4,
+    },
+    {
+      at,
+      actor: 'alice',
+      action: 'restore.request',
+      resource: 'mail.restore',
+      target: 'box@x.test/msg-SECRET-2',
+      reason: 'from=box@x.test;to=other@x.test;reason=Départ d’un agent',
+    },
+    {
+      at,
+      actor: 'alice',
+      action: 'restore.request',
+      resource: 'sharepoint.restore',
+      target: 'site-1/Confidentiel/contrat-signe.docx',
+      reason: 'scope=item;reason=Fichier effacé',
+    },
+    {
+      at,
+      actor: 'alice',
+      action: 'restore.request',
+      resource: 'onedrive.restore',
+      target: 'owner@x.test/Dossier RH/salaires-2026.xlsx',
+      reason: '=HYPERLINK("http://x")',
+    },
+    { at, actor: 'alice', action: 'list.view', resource: 'audit', count: 5 },
+  ];
+  for (const e of events) await audit.record(e);
+  return audit;
+}
+
+function seededPlans() {
+  const plans = SqlitePlanStore.open(':memory:');
+  const base = {
+    scope: 'all' as const,
+    selection: [],
+    rpoHours: 24 as const,
+    rtoHours: null,
+    dataTypes: ['mail' as const, 'onedrive' as const],
+  };
+  plans.create({
+    ...base,
+    name: 'Agents',
+    retentionDays: 1825,
+    gdprJustification: 'Délai fixé par la politique d’archivage',
+  });
+  plans.create({
+    ...base,
+    name: 'Direction <b>',
+    retentionDays: 90,
+    gdprJustification: 'Besoin <i>métier</i>',
+  });
+  return plans;
+}
+
+async function adminApp(over: { audit?: AuditLog; role?: 'admin' | 'operator' } = {}) {
+  const audit = over.audit ?? (await seededAudit());
+  const app = buildTestApp({
+    version: '1',
+    audit,
+    plans: seededPlans(),
+    username: 'camille',
+    complianceStorage: { location: 'Stockage S3 s3.x.test (région eu)', encrypted: true },
+    ...(over.role ? { role: over.role } : {}),
+  });
+  return { app, audit };
+}
+
+async function generate(app: Awaited<ReturnType<typeof adminApp>>['app'], body: object = BODY) {
+  return app.inject({ method: 'POST', url: '/api/compliance/export', payload: body });
+}
+
+describe('dossier de conformité : droits et trace', () => {
+  it('refuse un opérateur (403) et consigne le refus, sur les deux routes', async () => {
+    const { app, audit } = await adminApp({ role: 'operator' });
+    const before = (await audit.list({ limit: 1, offset: 0 })).total;
+    const res = await generate(app);
+    expect(res.statusCode).toBe(403);
+    const summary = await app.inject(`/api/compliance/summary?from=2026-01-01&to=${TODAY}`);
+    expect(summary.statusCode).toBe(403);
+    const page = await audit.list({ action: 'access.denied', limit: 10, offset: 0 });
+    expect(page.items.map((e) => e.resource)).toEqual([COMPLIANCE_RESOURCE, COMPLIANCE_RESOURCE]);
+    expect((await audit.list({ limit: 1, offset: 0 })).total).toBe(before + 2);
+  });
+
+  it('refuse sans session (401)', async () => {
+    const app = buildApp({ version: '1', audit: await seededAudit(), auth: testAuth().auth });
+    const res = await app.inject({ method: 'POST', url: '/api/compliance/export', payload: BODY });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('exige un motif et une période valide, sans rien consigner', async () => {
+    const { app, audit } = await adminApp();
+    const before = (await audit.list({ limit: 1, offset: 0 })).total;
+    expect((await generate(app, { ...BODY, reason: ' ' })).json()).toEqual({
+      error: 'reason_required',
+    });
+    expect((await generate(app, { ...BODY, from: '2026-12-01', to: '2026-01-01' })).json()).toEqual(
+      { error: 'invalid_period' },
+    );
+    expect((await generate(app, { ...BODY, from: '2026-02-31' })).statusCode).toBe(400);
+    expect((await audit.list({ limit: 1, offset: 0 })).total).toBe(before);
+  });
+
+  it('inscrit une seule trace « item.export compliance » avec période et motif', async () => {
+    const { app, audit } = await adminApp();
+    const res = await generate(app);
+    expect(res.statusCode).toBe(200);
+    const page = await audit.list({ action: 'item.export', limit: 10, offset: 0 });
+    const traces = page.items.filter((e) => e.resource === COMPLIANCE_RESOURCE);
+    expect(traces).toHaveLength(1);
+    expect(traces[0]).toMatchObject({
+      actor: 'camille',
+      target: `from=2026-01-01;to=${TODAY}`,
+      reason: REASON,
+    });
+  });
+
+  it('ne produit rien si la trace échoue', async () => {
+    const real = await seededAudit();
+    const audit: AuditLog = {
+      record: () => Promise.reject(new Error('disque plein')),
+      list: (f) => real.list(f),
+      verify: () => real.verify(),
+    };
+    const { app } = await adminApp({ audit });
+    const res = await generate(app);
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toContain('files');
+  });
+
+  it('répond 503 sans journal d’audit', async () => {
+    const app = buildTestApp({ version: '1', plans: seededPlans() });
+    expect((await generate(app)).statusCode).toBe(503);
+  });
+});
+
+describe('dossier de conformité : contenu', () => {
+  it('ne contient aucun contenu de mail ni de fichier, ni critère de recherche', async () => {
+    const { app } = await adminApp();
+    const body = (await generate(app)).json<ExportResult>();
+    const all = body.files.map((f) => f.content).join('\n');
+    for (const secret of [
+      'msg-SECRET',
+      'Facture',
+      'Dupuis',
+      'paul',
+      'Dossier RH',
+      'salaires',
+      'Confidentiel',
+      'contrat-signe',
+      'from=',
+      'scope=item',
+    ]) {
+      expect(all, secret).not.toContain(secret);
+    }
+  });
+
+  it('produit les trois fichiers attendus', async () => {
+    const { app } = await adminApp();
+    const body = (await generate(app)).json<ExportResult>();
+    const stamp = body.generatedAt.slice(0, 10);
+    expect(body.files.map((f) => f.name)).toEqual([
+      `dossier-conformite-${stamp}.html`,
+      `conformite-plans-${stamp}.csv`,
+      `conformite-acces-${stamp}.csv`,
+    ]);
+    expect(body.integrity).toMatchObject({ ok: true, entries: 10 });
+  });
+
+  it('décrit les plans et les accès dans le dossier HTML, valeurs échappées, sans script', async () => {
+    const { app } = await adminApp();
+    const body = (await generate(app)).json<ExportResult>();
+    const html = body.files[0]!.content;
+    expect(html).toContain('<html lang="fr">');
+    expect(html).not.toMatch(/<script|src=|href=/i);
+    expect(html).toContain('Direction &lt;b&gt;');
+    expect(html).toContain('Messagerie, OneDrive · toutes les sources');
+    expect(html).toContain('5 ans');
+    expect(html).toContain('Délai fixé par la politique d’archivage');
+    expect(html).toContain('Besoin &lt;i&gt;métier&lt;/i&gt;');
+    expect(html).toContain('Stockage S3 s3.x.test (région eu)');
+    expect(html).toContain('Activé');
+    expect(html).toContain('1 mail · boîte box@x.test · vers la boîte other@x.test');
+    expect(html).toContain('Départ d’un agent');
+    expect(html).toContain('1 fichier · site site-1');
+    expect(html).toContain('Recherche dans toutes les boîtes (3 résultats)');
+    expect(html).toContain('Par : camille · Motif : Ticket INC-12345');
+    expect(html).toContain('Chaque entrée est liée à la précédente');
+    expect(html).toContain('Totaux : 3 consultations, 2 exports, 3 restaurations');
+    expect(html).toContain('Diffusion limitée aux personnes habilitées.');
+    // Ni connexion ni consultation du journal.
+    expect(html).not.toContain('session');
+  });
+
+  it('donne numéro et empreinte de chaque accès, en CSV neutralisé', async () => {
+    const { app, audit } = await adminApp();
+    const body = (await generate(app)).json<ExportResult>();
+    const csv = body.files[2]!.content;
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe(
+      `${String.fromCharCode(0xfeff)}N°;Date (UTC);Qui;Action;Quoi;Motif;Empreinte`,
+    );
+    const open = (await audit.list({ action: 'item.open', limit: 1, offset: 0 })).items[0]!;
+    expect(csv).toContain(`${open.seq};10/06/2026 08:00;alice;Consultation;`);
+    expect(csv).toContain(open.hash);
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"")"`);
+    expect(body.files[1]!.content).toContain('Agents;Messagerie, OneDrive · toutes les sources');
+  });
+
+  it('signale un journal altéré, et produit quand même les fichiers', async () => {
+    const real = await seededAudit();
+    const audit: AuditLog = {
+      record: (e) => real.record(e),
+      list: (f) => real.list(f),
+      verify: () =>
+        Promise.resolve({ ok: false, entries: 3, brokenAt: 4, reason: 'chaînage rompu' }),
+    };
+    const { app } = await adminApp({ audit });
+    const body = (await generate(app)).json<ExportResult>();
+    expect(body.integrity).toMatchObject({ ok: false, brokenAt: 4 });
+    expect(body.files[0]!.content).toContain('Première anomalie : entrée n° 4');
+  });
+
+  it('récapitule les plans sans justification et les accès de la période', async () => {
+    const { app } = await adminApp();
+    const res = await app.inject(`/api/compliance/summary?from=2026-01-01&to=${TODAY}`);
+    const body = res.json<{
+      plans: number;
+      missingJustification: { name: string }[];
+      accesses: object;
+    }>();
+    expect(body.plans).toBe(2);
+    expect(body.missingJustification).toEqual([]);
+    expect(body.accesses).toEqual({ consultation: 3, export: 1, restauration: 3 });
+    const empty = await app.inject('/api/compliance/summary?from=2020-01-01&to=2020-12-31');
+    expect(empty.json()).toMatchObject({
+      accesses: { consultation: 0, export: 0, restauration: 0 },
+    });
+  });
+});
+
+describe('dossier de conformité : briques', () => {
+  it('écarte toute entrée hors de la liste autorisée', () => {
+    const e = { seq: 1, previousHash: '0', hash: 'h', at: '2026-01-01T00:00:00Z', actor: 'a' };
+    expect(accessRow({ ...e, action: 'auth.login', resource: 'session' })).toBeNull();
+    expect(accessRow({ ...e, action: 'list.view', resource: 'audit' })).toBeNull();
+    expect(accessRow({ ...e, action: 'item.open', resource: 'inconnu', target: 'x/y' })).toBeNull();
+    expect(
+      accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*', count: 1 })
+        ?.what,
+    ).toBe('Recherche de mails (1 résultat) · toutes les boîtes');
+    // Champs techniques sans motif saisi : rien n'est repris.
+    expect(
+      accessRow({
+        ...e,
+        action: 'restore.request',
+        resource: 'mail.restore',
+        target: 'b@x.test/m1',
+        reason: 'from=b@x.test;to=c@x.test',
+      })?.reason,
+    ).toBe(NOT_SET);
+    // Chemin de fichier dans la cible : seule la source reste.
+    expect(
+      accessRow({
+        ...e,
+        action: 'item.open',
+        resource: 'onedrive.versions',
+        target: 'o@x.test/Dossier RH/paie.xlsx',
+      })?.what,
+    ).toBe('Versions d’un fichier · OneDrive o@x.test');
+  });
+
+  it('lit le journal au-delà d’une page, sans doublon, dans l’ordre', async () => {
+    const audit = SqliteAuditLog.open(':memory:');
+    for (let i = 0; i < 1001; i++) {
+      await audit.record({
+        at: '2026-06-10T08:00:00.000Z',
+        actor: 'alice',
+        action: 'list.view',
+        resource: 'mail.search',
+        target: '*',
+        count: 1,
+      });
+    }
+    const { app } = await adminApp({ audit });
+    const body = (await generate(app)).json<ExportResult>();
+    const rows = body.files[2]!.content.split('\r\n').slice(1, -1);
+    // 1 001 consultations et la trace de l'export.
+    expect(rows).toHaveLength(1002);
+    const seqs = rows.map((r) => Number(r.split(';')[0]));
+    expect(new Set(seqs).size).toBe(seqs.length);
+    expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+  });
+
+  it('valide la période', () => {
+    expect(parsePeriod('2025-01-01', '2025-12-31')).toEqual({
+      from: '2025-01-01',
+      to: '2025-12-31',
+    });
+    expect(parsePeriod('2025-01-01', '2025-01-01')).not.toBeNull();
+    expect(parsePeriod('2025-13-01', '2025-12-31')).toBeNull();
+    expect(parsePeriod('2000-01-01', '2025-12-31')).toBeNull();
+  });
+
+  it('neutralise les formules et échappe le HTML', () => {
+    expect(csvCell('=1+1')).toBe("'=1+1");
+    expect(csvCell('-2')).toBe("'-2");
+    expect(csvCell('@x')).toBe("'@x");
+    expect(csvCell('+x')).toBe("'+x");
+    expect(csvCell('a;b')).toBe('"a;b"');
+    expect(escapeHtml(`<a href="x">'&`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;');
+  });
+
+  it('écrit « Non renseigné » pour une information absente, sans valeur supposée', () => {
+    const plan = {
+      id: 'p',
+      createdAt: '2026-01-01T00:00:00Z',
+      name: 'Direction',
+      scope: 'selection',
+      selection: ['a', 'b'],
+      dataTypes: ['mail'],
+      rpoHours: 12,
+      rtoHours: null,
+      retentionDays: 400,
+      gdprJustification: ' ',
+    } as const;
+    expect(
+      planSheet(
+        { ...plan, selection: [...plan.selection], dataTypes: ['mail'] },
+        {
+          location: null,
+          encrypted: null,
+        },
+      ),
+    ).toEqual({
+      name: 'Direction',
+      saved: 'Messagerie · 2 sources',
+      frequency: 'Toutes les 12 h',
+      retention: '400 jours',
+      justification: NOT_SET,
+      justified: false,
+      storage: NOT_SET,
+      encryption: NOT_SET,
+    });
+  });
+
+  it('décrit le stockage sans secret', () => {
+    expect(storageDescription({ endpoint: 'https://s3.exemple.fr:9000', region: 'fr' })).toEqual({
+      location: 'Stockage S3 s3.exemple.fr:9000 (région fr)',
+      encrypted: true,
+    });
+  });
+});

@@ -20,6 +20,7 @@ import { StatusPage } from '../StatusPage.js';
 import { parseMailHash, parseSearchHash } from '../mail.js';
 import { PlansPage } from '../PlansPage.js';
 import { ReportsPage } from '../ReportsPage.js';
+import { CompliancePage } from '../CompliancePage.js';
 import { parsePlansHash } from '../plans.js';
 import type { User } from '../session.js';
 import { ConsoleView, ForbiddenView } from './ConsoleView.js';
@@ -105,6 +106,7 @@ export function Console({
         )}
         {screen === 'accounts' && <AccountsPage />}
         {screen === 'reports' && <ReportsPage />}
+        {screen === 'compliance' && <CompliancePage />}
         {screen === 'status' && <StatusPage />}
         {screen === 'forbidden' && <ForbiddenView />}
         {screen === 'password' && (
