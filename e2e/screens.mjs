@@ -1260,6 +1260,42 @@ export const SCREENS = [
   },
   { name: 'rapports-page-reservee', hash: '#/rapports', role: 'operator' },
   {
+    // Supervision (issue #655) : adresse fictive de la démo, secret enregistré mais jamais affiché.
+    name: 'supervision',
+    hash: '#/supervision',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByText('Un secret est enregistré et ne sera plus affiché.').waitFor();
+    },
+  },
+  {
+    // Essai réussi : réponse simulée, le serveur limite à un essai par 30 s et chaque largeur
+    // rejoue l'écran.
+    name: 'supervision-essai',
+    hash: '#/supervision',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.route('**/api/webhook/test', (route) =>
+        route.fulfill({ json: { at: '2026-11-30T09:00:00.000Z', status: 204 } }),
+      );
+      await page.getByRole('button', { name: 'Envoyer un essai' }).click();
+      await page.getByText('Essai reçu par la supervision').waitFor();
+    },
+  },
+  {
+    // Adresse en http : refusée avant l'envoi, l'erreur s'affiche sous le champ.
+    name: 'supervision-http-refusee',
+    hash: '#/supervision',
+    role: 'admin',
+    prepare: async (page) => {
+      await page
+        .getByLabel('Adresse du webhook')
+        .fill('http://supervision.exemple.invalid/alertes');
+      await page.getByRole('button', { name: 'Enregistrer' }).click();
+      await page.getByText('L’adresse doit commencer par « https ».').waitFor();
+    },
+  },
+  {
     name: 'sources',
     hash: '#/sources',
     role: 'admin',

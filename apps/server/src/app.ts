@@ -40,6 +40,8 @@ import type { SearchIndexer } from './search-indexer.js';
 import { registerSearchAllRoutes } from './search-all-routes.js';
 import { registerSearchRoutes } from './search-routes.js';
 import { registerWebRoutes } from './static-web.js';
+import { registerWebhookRoutes } from './webhook-routes.js';
+import type { WebhookService } from './webhook-service.js';
 import { registerOverviewRoutes } from './overview-routes.js';
 import { registerStatusRoutes, type StatusOptions } from './status-routes.js';
 
@@ -73,6 +75,8 @@ export interface AppOptions {
   planScheduler?: PlanScheduler;
   /** Rapports par mail (issue #278) ; absents si leur base est illisible (503). */
   reports?: ReportService;
+  /** Webhook de supervision (issue #655) ; absent si sa base est illisible (503). */
+  webhook?: WebhookService;
   /** Restauration de mails ; absente, elle n'est pas configurée (503, bouton désactivé). */
   restore?: RestoreService;
   /** Parcours des OneDrive sauvegardés ; absent tant que le stockage n'est pas configuré. */
@@ -136,6 +140,7 @@ export function buildApp({
   plans,
   planScheduler,
   reports,
+  webhook,
   restore,
   drive,
   driveRestore,
@@ -218,6 +223,7 @@ export function buildApp({
     });
     registerConfigurationRoutes(scope, { backupConfigured, workloads: status.workloads });
     registerReportRoutes(scope, reports, audit);
+    registerWebhookRoutes(scope, webhook, audit);
     done();
   });
   void app.register((scope, _opts, done) => {

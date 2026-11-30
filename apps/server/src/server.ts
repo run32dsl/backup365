@@ -60,6 +60,9 @@ import {
 import { catalogRowsOf } from './overview-routes.js';
 import { ReportService, seedDemoReports } from './report-service.js';
 import { tryOpenSearchIndex } from './sqlite/open-search-index.js';
+import { tryOpenWebhookStore } from './sqlite/sqlite-webhook-store.js';
+import { demoPost, fetchPost, WebhookSender } from './webhook.js';
+import { seedDemoWebhook, WebhookService } from './webhook-service.js';
 
 /**
  * Assemble le serveur d'après l'environnement, sans écouter de port : c'est ce que lance l'image
@@ -88,7 +91,9 @@ export function createServer(
   const openedAccounts = tryOpenAccountStore(join(dataDir, 'accounts.sqlite'));
   const openedPlans = tryOpenPlanStore(join(dataDir, 'plans.sqlite'));
   const openedReports = tryOpenReportStore(join(dataDir, 'reports.sqlite'));
+  const openedWebhook = tryOpenWebhookStore(join(dataDir, 'webhook.sqlite'));
   const closeDatabases = (): void => {
+    openedWebhook.store?.close();
     openedReports.store?.close();
     openedPlans.store?.close();
     opened.index?.close();
@@ -232,6 +237,26 @@ export function createServer(
         })
       : undefined;
 
+  // Webhook de supervision (issue #655) : la démo n'ouvre aucune connexion réseau.
+  const webhook =
+    openedWebhook.store && openedPlans.store
+      ? new WebhookService({
+          store: openedWebhook.store,
+          plans: openedPlans.store,
+          sender: new WebhookSender({
+            post: demo ? demoPost : fetchPost,
+            logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
+          }),
+          tenant: demo ? DEMO_STORAGE.tenantId : (secretEnv['BACKUP365_TENANT_ID'] ?? null),
+          rows: () =>
+            catalogRowsOf(
+              { catalog: catalogForPlans, maxAgeHours, workloads: statusWorkloads },
+              app.log,
+            ),
+          logger: { error: (obj, msg) => app.log.error(obj, msg) },
+        })
+      : undefined;
+
   // La restauration passe par Graph (identifiants réels), que la console n'a pas (ADR 0002) :
   // seule la démo la simule ; ailleurs elle reste non configurée (docs/adr/0012).
   const restoreService =
@@ -291,6 +316,7 @@ export function createServer(
     ...(openedPlans.store ? { plans: openedPlans.store } : {}),
     ...(planScheduler ? { planScheduler } : {}),
     ...(reports ? { reports } : {}),
+    ...(webhook ? { webhook } : {}),
     ...(restoreService ? { restore: restoreService } : {}),
     ...(startup.status === 'ready' ? { drive: startup.atlas.drive } : {}),
     ...(driveRestoreService ? { driveRestore: driveRestoreService } : {}),
@@ -315,6 +341,10 @@ export function createServer(
   if (openedReports.error) {
     const code = (openedReports.error as NodeJS.ErrnoException).code;
     app.log.error({ code }, 'base des rapports indisponible, /api/reports répond 503');
+  }
+  if (openedWebhook.error) {
+    const code = (openedWebhook.error as NodeJS.ErrnoException).code;
+    app.log.error({ code }, 'base du webhook indisponible, /api/webhook répond 503');
   }
   if (openedPlans.error) {
     const code = (openedPlans.error as NodeJS.ErrnoException).code;
@@ -346,21 +376,24 @@ export function createServer(
     app.addHook('onReady', async () => {
       if (auth) await seedDemo(auth, openedAudit.audit, demoNow, openedPlans.store);
       if (openedReports.store) seedDemoReports(openedReports.store, demoNow);
+      if (openedWebhook.store) seedDemoWebhook(openedWebhook.store, demoNow);
     });
   }
-  if (indexer || anchorer || planScheduler || reports) {
+  if (indexer || anchorer || planScheduler || reports || webhook) {
     // Au démarrage de l'application, sans retarder l'écoute ni /api/health.
     app.addHook('onReady', () => {
       indexer?.start();
       anchorer?.start();
       planScheduler?.start();
       reports?.start();
+      webhook?.start();
     });
   }
   app.addHook('onClose', async () => {
     await indexer?.stop();
     await planScheduler?.stop();
     await reports?.stop();
+    await webhook?.stop();
     await backup?.api.dispose().catch(() => {
       app.log.error('libération du SDK de sauvegarde en échec');
     });
