@@ -65,6 +65,8 @@ import { tryOpenSearchIndex } from './sqlite/open-search-index.js';
 import { tryOpenWebhookStore } from './sqlite/sqlite-webhook-store.js';
 import { demoPost, fetchPost, WebhookSender } from './webhook.js';
 import { seedDemoWebhook, WebhookService } from './webhook-service.js';
+import { ApiTokenService, seedDemoApiTokens } from './api-token.js';
+import { tryOpenApiTokenStore } from './sqlite/sqlite-api-token-store.js';
 
 /**
  * Assemble le serveur d'après l'environnement, sans écouter de port : c'est ce que lance l'image
@@ -94,7 +96,9 @@ export function createServer(
   const openedPlans = tryOpenPlanStore(join(dataDir, 'plans.sqlite'));
   const openedReports = tryOpenReportStore(join(dataDir, 'reports.sqlite'));
   const openedWebhook = tryOpenWebhookStore(join(dataDir, 'webhook.sqlite'));
+  const openedApiTokens = tryOpenApiTokenStore(join(dataDir, 'api-tokens.sqlite'));
   const closeDatabases = (): void => {
+    openedApiTokens.store?.close();
     openedWebhook.store?.close();
     openedReports.store?.close();
     openedPlans.store?.close();
@@ -322,6 +326,7 @@ export function createServer(
     ...(planScheduler ? { planScheduler } : {}),
     ...(reports ? { reports } : {}),
     ...(webhook ? { webhook } : {}),
+    ...(openedApiTokens.store ? { apiTokens: new ApiTokenService(openedApiTokens.store) } : {}),
     ...(restoreService ? { restore: restoreService } : {}),
     ...(startup.status === 'ready' ? { drive: startup.atlas.drive } : {}),
     ...(driveRestoreService ? { driveRestore: driveRestoreService } : {}),
@@ -351,6 +356,10 @@ export function createServer(
   if (openedWebhook.error) {
     const code = (openedWebhook.error as NodeJS.ErrnoException).code;
     app.log.error({ code }, 'base du webhook indisponible, /api/webhook répond 503');
+  }
+  if (openedApiTokens.error) {
+    const code = (openedApiTokens.error as NodeJS.ErrnoException).code;
+    app.log.error({ code }, 'base des jetons d’API indisponible, /api/api-tokens répond 503');
   }
   if (openedPlans.error) {
     const code = (openedPlans.error as NodeJS.ErrnoException).code;
@@ -383,6 +392,7 @@ export function createServer(
       if (auth) await seedDemo(auth, openedAudit.audit, demoNow, openedPlans.store);
       if (openedReports.store) seedDemoReports(openedReports.store, demoNow);
       if (openedWebhook.store) seedDemoWebhook(openedWebhook.store, demoNow);
+      if (openedApiTokens.store) seedDemoApiTokens(openedApiTokens.store, demoNow);
     });
   }
   if (indexer || anchorer || planScheduler || reports || webhook) {

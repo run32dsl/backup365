@@ -1,10 +1,15 @@
+import type { AuditLog } from '@backup365/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { API_TOKEN_ROUTE, bearerOf, type ApiTokenService } from './api-token.js';
 import { sameToken, type AuthService, type Session } from './auth.js';
+import type { ApiTokenInfo } from './sqlite/sqlite-api-token-store.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
     /** Session de l'appelant ; posée par le hook d'authentification sur toute route protégée. */
     session: (Session & { token: string }) | null;
+    /** Jeton d'API de l'appelant (issue #657) ; posé seulement sur la route qu'il ouvre. */
+    apiToken: ApiTokenInfo | null;
   }
 }
 
@@ -73,13 +78,20 @@ export function isApiPath(url: string): boolean {
  * inconnues sous `/api` sont protégées aussi (401, pas 404). Sans service d'authentification
  * (base des comptes illisible), tout `/api` hors santé répond 503 : jamais d'accès ouvert.
  */
-export function registerAuthHook(app: FastifyInstance, auth: AuthService | undefined): void {
+export function registerAuthHook(
+  app: FastifyInstance,
+  auth: AuthService | undefined,
+  tokens?: ApiTokenAccess,
+): void {
   app.decorateRequest('session', null);
+  app.decorateRequest('apiToken', null);
   app.addHook('onRequest', async (req: FastifyRequest, reply: FastifyReply) => {
     const pattern = req.routeOptions.url;
     const api = (pattern?.startsWith('/api/') ?? false) || isApiPath(req.url);
     if (!api || (pattern !== undefined && PUBLIC_ROUTES.has(pattern))) return;
     if (!auth) return reply.code(503).send({ error: 'auth_unavailable' });
+    const bearer = bearerOf(req.headers.authorization);
+    if (bearer !== undefined) return checkApiToken(req, reply, bearer, tokens);
     const token = cookieValue(req.headers.cookie, SESSION_COOKIE);
     const session = auth.getSession(token);
     if (!session || !token) return reply.code(401).send({ error: 'unauthenticated' });
@@ -95,4 +107,58 @@ export function registerAuthHook(app: FastifyInstance, auth: AuthService | undef
     }
     return undefined;
   });
+}
+
+/** Jetons d'API et journal d'audit, nécessaires ensemble pour servir un jeton. */
+export interface ApiTokenAccess {
+  service: ApiTokenService | undefined;
+  audit: AuditLog | undefined;
+}
+
+/**
+ * Requête portant `Authorization: Bearer` (issue #657) : le cookie de session est ignoré. Jeton
+ * inconnu, expiré ou révoqué : 401. Valide, il n'ouvre que `GET /api/overview` ; toute autre
+ * route répond 403. Chaque usage d'un jeton connu, accepté ou refusé, est consigné avant la
+ * réponse ; sans journal d'audit, rien n'est servi (503).
+ */
+async function checkApiToken(
+  req: FastifyRequest,
+  reply: FastifyReply,
+  bearer: string,
+  tokens: ApiTokenAccess | undefined,
+) {
+  const service = tokens?.service;
+  const audit = tokens?.audit;
+  if (!service || !audit) return reply.code(503).send({ error: 'api_tokens_unavailable' });
+  const check = service.check(bearer);
+  if (!check.ok && check.reason === 'token_unknown') {
+    return reply.code(401).send({ error: 'token_invalid' });
+  }
+  const base = {
+    at: new Date().toISOString(),
+    actor: `jeton:${check.token.name}`,
+    target: check.token.id,
+  };
+  if (!check.ok) {
+    await audit.record({
+      ...base,
+      action: 'access.denied',
+      resource: 'api.token',
+      reason: check.reason,
+    });
+    return reply.code(401).send({ error: check.reason });
+  }
+  if (req.method !== API_TOKEN_ROUTE.method || req.routeOptions.url !== API_TOKEN_ROUTE.url) {
+    await audit.record({
+      ...base,
+      action: 'access.denied',
+      resource: 'api.token',
+      reason: 'token_scope',
+    });
+    return reply.code(403).send({ error: 'token_scope' });
+  }
+  await audit.record({ ...base, action: 'list.view', resource: 'overview', reason: 'api_token' });
+  service.markUsed(check.token.id);
+  req.apiToken = check.token;
+  return undefined;
 }

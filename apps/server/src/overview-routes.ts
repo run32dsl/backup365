@@ -90,7 +90,8 @@ export function registerOverviewRoutes(
   late?: CatalogAccess,
 ) {
   scope.get('/api/overview', async (req, reply) => {
-    if (!req.session) return reply.code(401).send({ error: 'unauthenticated' });
+    // Seule route ouverte à un jeton d'API (ADR 0029), dont l'usage est consigné par auth-hook.ts.
+    if (!req.session && !req.apiToken) return reply.code(401).send({ error: 'unauthenticated' });
     if (!plans) return reply.code(503).send({ error: 'plans_unavailable' });
     const all = plans.list();
     const rows = await catalogRowsOf(late, req.log);
