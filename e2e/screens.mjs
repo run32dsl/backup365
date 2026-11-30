@@ -1054,6 +1054,18 @@ export const SCREENS = [
     prepare: async (page) => {
       await page.getByRole('button', { name: 'Continuer' }).click();
       await page.getByRole('heading', { name: 'Vérifier avant d’enregistrer' }).waitFor();
+      await page.getByText('Aperçu du prochain rapport (état actuel) :').waitFor();
+    },
+  },
+  {
+    // Après « Enregistrer » (mêmes réglages, rejouable à chaque largeur) : bandeau de succès.
+    name: 'rapports-par-mail-enregistre',
+    hash: '#/rapports',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Continuer' }).click();
+      await page.getByRole('button', { name: 'Enregistrer' }).click();
+      await page.getByText('Réglages des rapports enregistrés.').waitFor();
     },
   },
   {

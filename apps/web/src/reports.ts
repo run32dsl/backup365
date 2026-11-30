@@ -1,3 +1,4 @@
+import type { ReportCounts } from '@backup365/core';
 import { requestError } from './apiError.js';
 import { NBSP, NNBSP, dateTimeOf, dayOf } from './format.js';
 import { failureOf, type Outcome } from './session.js';
@@ -33,6 +34,8 @@ export interface ReportsView {
   lastSend: LastSend | null;
   /** Nombre de plans de protection : sans plan, le rapport sera vide. */
   plans: number;
+  /** Compteurs du prochain rapport, par fréquence : ceux de l'aperçu du récapitulatif. */
+  preview: Record<ReportFrequency, ReportCounts>;
 }
 
 export const MAX_RECIPIENTS = 20;
@@ -52,7 +55,8 @@ export const REPORT_LABELS = {
     'Recevoir un point régulier sur les sauvegardes, et être prévenu tout de suite en cas d’échec.',
   empty: 'Aucun destinataire pour l’instant.',
   noPlan: 'Aucun plan de protection : le rapport sera vide.',
-  saved: 'Réglages enregistrés.',
+  saved: 'Réglages des rapports enregistrés.',
+  preview: 'Aperçu du prochain rapport (état actuel) :',
   homeLink: 'Ouvrir les rapports par mail',
 } as const;
 

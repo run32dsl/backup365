@@ -5,7 +5,15 @@ import {
   pendingEntryError,
   type ReportFrequency,
 } from '../reports.js';
-import { Alert, Button, ChoiceGroup, Dialog, EmptyState, FormField } from '../ui/index.js';
+import {
+  Alert,
+  Button,
+  ChoiceGroup,
+  Dialog,
+  EmptyState,
+  FormField,
+  WizardActions,
+} from '../ui/index.js';
 
 /** Brouillon du formulaire : la liste des destinataires, la fréquence et l'alerte. */
 export interface ReportDraft {
@@ -193,12 +201,15 @@ export function ReportsForm({
       </fieldset>
       <Alert tone="info">{L.audit}</Alert>
       {error && <Alert tone="error">{error}</Alert>}
-      <div className="button-row reports-actions">
-        <Button variant="secondary" busy={testing} onClick={unlessPending(onTest)}>
-          Envoyer un essai
-        </Button>
+      <WizardActions
+        back={
+          <Button variant="secondary" busy={testing} onClick={unlessPending(onTest)}>
+            Envoyer un essai
+          </Button>
+        }
+      >
         <Button type="submit">Continuer</Button>
-      </div>
+      </WizardActions>
       <div role="status">
         {test?.ok && (
           <Alert tone="success" role="status">

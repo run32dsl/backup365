@@ -55,6 +55,7 @@ import {
   unconfiguredMailer,
   type Mailer,
 } from './graph-mailer.js';
+import { catalogRowsOf } from './overview-routes.js';
 import { ReportService, seedDemoReports } from './report-service.js';
 import { tryOpenSearchIndex } from './sqlite/open-search-index.js';
 
@@ -205,6 +206,8 @@ export function createServer(
         })
       : undefined;
 
+  const maxAgeHours = parseMaxAgeHours(env['BACKUP365_STATUS_MAX_AGE_HOURS']);
+  const statusWorkloads = parseStatusWorkloads(env['BACKUP365_STATUS_WORKLOADS']);
   const reports =
     openedReports.store && openedPlans.store
       ? new ReportService({
@@ -212,6 +215,12 @@ export function createServer(
           plans: openedPlans.store,
           mailer,
           logger: { error: (obj, msg) => app.log.error(obj, msg) },
+          // Le rapport juge les plans comme Plans de protection et État des sources (#653).
+          rows: () =>
+            catalogRowsOf(
+              { catalog: catalogForPlans, maxAgeHours, workloads: statusWorkloads },
+              app.log,
+            ),
         })
       : undefined;
 
@@ -261,8 +270,8 @@ export function createServer(
         : anchorer
           ? { configured: true }
           : { configured: false, reason: "journal d'audit indisponible" },
-      maxAgeHours: parseMaxAgeHours(env['BACKUP365_STATUS_MAX_AGE_HOURS']),
-      workloads: parseStatusWorkloads(env['BACKUP365_STATUS_WORKLOADS']),
+      maxAgeHours,
+      workloads: statusWorkloads,
       storage: startup.status === 'ready' ? startup.atlas.storageCheck : undefined,
     },
     ...(startup.status === 'ready' ? { mailContent: startup.atlas.content } : {}),

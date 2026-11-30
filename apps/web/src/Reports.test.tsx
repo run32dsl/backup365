@@ -1,3 +1,4 @@
+import { reportCountLines, type ReportCounts } from '@backup365/core';
 import { createRef } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -17,9 +18,47 @@ import {
 import { MailerNotice } from './reports/MailerNotice.js';
 import { ReportFailureAlert, isDeliveryFailure } from './reports/ReportFailureNotice.js';
 import { ReportsForm } from './reports/ReportsForm.js';
+import * as RecapModule from './reports/ReportsRecap.js';
+import { ReportsRecap } from './reports/ReportsRecap.js';
 import { SettingsNav } from './ui/index.js';
 
 const noop = () => undefined;
+
+const NO_COUNTS: ReportCounts = {
+  plans: { total: 0, compliant: 0, late: 0, failed: 0 },
+  runs: 0,
+  failures: 0,
+  volumeBytes: 0,
+  durationMs: 0,
+};
+
+/** Compteurs de la démo : 2 plans à jour, 1 en retard, 1 en échec. */
+const DEMO_COUNTS: ReportCounts = {
+  plans: { total: 4, compliant: 2, late: 1, failed: 1 },
+  runs: 9,
+  failures: 2,
+  volumeBytes: 12_400_000_000,
+  durationMs: 38 * 60_000,
+};
+
+const recap = (preview: ReportCounts) =>
+  renderToString(
+    <ReportsRecap
+      settings={{
+        recipients: ['marie.durand@exemple.invalid'],
+        frequency: 'weekly',
+        failureAlert: true,
+      }}
+      preview={preview}
+      saving={false}
+      error={null}
+      onSave={noop}
+      onEdit={noop}
+    />,
+  );
+
+/** Texte visible, espaces insécables compris : les balises retirées. */
+const textOf = (html: string) => html.replace(/<[^>]+>/gu, '');
 
 function formElement(recipients: string[]) {
   return (
@@ -47,6 +86,7 @@ function page(mailer: ReportsView['mailer'], recipients: string[] = []) {
     mailer,
     lastSend: null,
     plans: 0,
+    preview: { weekly: NO_COUNTS, daily: NO_COUNTS },
   } satisfies ReportsView;
   return renderToString(
     <ReportsLayout view={view} checking={false} checkError={null} saved={false} onRecheck={noop}>
@@ -54,6 +94,55 @@ function page(mailer: ReportsView['mailer'], recipients: string[] = []) {
     </ReportsLayout>,
   );
 }
+
+describe('report recap', () => {
+  it('previews the next report with the counters it is given, not a made-up sample', () => {
+    const html = recap(DEMO_COUNTS);
+    expect(textOf(html).replaceAll(' ', ' ')).toContain(
+      'Plans : 2 à jour · 1 en retard · 1 en échec',
+    );
+    expect(html).toContain('Aperçu du prochain rapport (état actuel) :');
+    expect(html).not.toContain('données fictives');
+    expect('SAMPLE_REPORT' in RecapModule).toBe(false);
+  });
+
+  it('writes the preview with the formatter of the mail, and never breaks a value', () => {
+    const html = recap(DEMO_COUNTS);
+    for (const line of reportCountLines(DEMO_COUNTS)) expect(textOf(html)).toContain(line);
+    expect(html).toContain('<span class="report-part">Durée : 38 min</span>');
+    expect(html).toContain('<span class="report-part">Volume sauvegardé : 12,4 Go</span>');
+  });
+
+  it('replaces the preview by the information alert when there is no plan nor run', () => {
+    const html = recap(NO_COUNTS);
+    expect(html).not.toContain('report-sample');
+    expect(html).toContain('Aucun plan de protection : le rapport sera vide.');
+  });
+
+  it('puts the way back on the left and the main action on the right, as the other flows', () => {
+    expect(recap(DEMO_COUNTS)).toMatch(/class="wizard-actions">.*Modifier.*Enregistrer/su);
+    expect(form()).toMatch(/class="wizard-actions">.*Envoyer un essai.*Continuer/su);
+  });
+
+  it('confirms the save with a success status above the form', () => {
+    const view = {
+      settings: { recipients: [], frequency: 'weekly', failureAlert: true },
+      mailer: { state: 'ready', sender: 's@x.invalid' },
+      lastSend: null,
+      plans: 0,
+      preview: { weekly: NO_COUNTS, daily: NO_COUNTS },
+    } satisfies ReportsView;
+    const html = renderToString(
+      <ReportsLayout view={view} checking={false} checkError={null} saved onRecheck={noop}>
+        {formElement([])}
+      </ReportsLayout>,
+    );
+    expect(html).toMatch(/alert-success" role="status">.*Réglages des rapports enregistrés\./su);
+    expect(html.indexOf('Réglages des rapports enregistrés.')).toBeLessThan(
+      html.indexOf('reports-form'),
+    );
+  });
+});
 
 describe('report recipients', () => {
   it('adds one trimmed address at the end of the list', () => {
@@ -208,6 +297,7 @@ describe('mail reports screen', () => {
       mailer: { state: 'ready', sender: 's@x.invalid' },
       lastSend: { at, kind: 'report', ok: true },
       plans: 1,
+      preview: { weekly: NO_COUNTS, daily: NO_COUNTS },
     } satisfies ReportsView;
     const html = renderToString(<LastSendStatus view={view} />);
     expect(html).toContain('Dernier rapport envoyé le 23/11/2026 07:00 UTC');
