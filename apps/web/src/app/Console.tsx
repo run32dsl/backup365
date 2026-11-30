@@ -22,6 +22,7 @@ import { parseMailHash, parseSearchHash } from '../mail.js';
 import { PlansPage } from '../PlansPage.js';
 import { ReportsPage } from '../ReportsPage.js';
 import { WebhookPage } from '../WebhookPage.js';
+import { ApiTokensPage } from '../ApiTokensPage.js';
 import { CompliancePage } from '../CompliancePage.js';
 import { parsePlansHash } from '../plans.js';
 import type { User } from '../session.js';
@@ -109,6 +110,7 @@ export function Console({
         {screen === 'accounts' && <AccountsPage />}
         {screen === 'reports' && <ReportsPage />}
         {screen === 'webhook' && <WebhookPage />}
+        {screen === 'tokens' && <ApiTokensPage />}
         {screen === 'compliance' && <CompliancePage />}
         {screen === 'status' && <StatusPage />}
         {screen === 'storage' && <StoragePage />}
