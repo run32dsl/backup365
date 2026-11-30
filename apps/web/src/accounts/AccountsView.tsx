@@ -6,8 +6,10 @@ import {
   RESET_TEXTS,
   ROLE_LABELS,
   isLastAdmin,
+  scopeSummary,
   type AccountInfo,
 } from '../accounts.js';
+import { SCOPE_TEXTS } from './MailboxScope.js';
 import type { Problem } from '../apiError.js';
 import { FailureAlert } from '../FailureAlert.js';
 import { ErrorView } from '../login/Field.js';
@@ -24,6 +26,8 @@ export interface AccountActions {
   onCreate: (form: FormData) => Promise<{ password: string } | { error: Problem }>;
   /** Ouvre la boîte de réinitialisation du compte de la ligne. */
   onReset: (id: number) => void;
+  /** Ouvre la boîte des boîtes mail autorisées (opérateurs seulement). */
+  onScope: (id: number) => void;
 }
 
 const stateOf = (a: AccountInfo) =>
@@ -52,7 +56,15 @@ const columns = (
   {
     header: 'Rôle',
     className: 'nowrap card-nolabel acct-inline',
-    cell: (a) => ROLE_LABELS[a.role],
+    cell: (a) => {
+      const scope = scopeSummary(a);
+      return (
+        <>
+          {ROLE_LABELS[a.role]}
+          {scope && <span className="cell-secondary">{scope}</span>}
+        </>
+      );
+    },
   },
   { header: 'État', className: 'card-nolabel acct-inline', cell: stateOf },
   {
@@ -93,6 +105,17 @@ const columns = (
           >
             {RESET_TEXTS.title}
           </Button>
+          {a.role === 'operator' && (
+            <Button
+              variant="secondary"
+              aria-label={`${SCOPE_TEXTS.title} : ${a.username}`}
+              onClick={() => {
+                actions?.onScope?.(a.id);
+              }}
+            >
+              {SCOPE_TEXTS.title}
+            </Button>
+          )}
           <Button
             variant="secondary"
             className="action-half"

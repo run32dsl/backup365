@@ -66,6 +66,11 @@ describe('mode démo', () => {
       if (total < 125) await new Promise((r) => setTimeout(r, 50));
     }
     expect(total).toBe(125);
+    // Opérateur limité de la démo (issue #648) : deux boîtes sur cinq, 25 mails chacune.
+    const limited = DEMO_ACCOUNTS.find((a) => a.mailboxes)!;
+    const limitedHeaders = await login(app, limited.username, limited.password);
+    const scoped = await app.inject({ url: '/api/search?limit=1', headers: limitedHeaders });
+    expect(scoped.json<{ total: number }>().total).toBe(50);
 
     const audit = await app.inject({ url: '/api/audit', headers });
     expect(audit.statusCode).toBe(200);

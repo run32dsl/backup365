@@ -116,6 +116,15 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
       ALTER TABLE accounts ADD COLUMN totp_last_step INTEGER;
     `,
   },
+  {
+    version: 4,
+    name: 'mailbox-scope',
+    // Boîtes autorisées d'un opérateur (issue #648) : tableau JSON d'identifiants de boîtes ;
+    // NULL = aucune limite (comportement d'avant).
+    sql: `
+      ALTER TABLE accounts ADD COLUMN mailbox_scope TEXT;
+    `,
+  },
 ];
 
 /**

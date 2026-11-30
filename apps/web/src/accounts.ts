@@ -9,7 +9,18 @@ export interface AccountInfo {
   mustChangePassword: boolean;
   /** Compte de connexion Microsoft : rôle fixé par les groupes Entra. */
   oidc?: boolean;
+  /** Boîtes mail autorisées d'un opérateur ; `null` ou absent = toutes. */
+  mailboxScope?: string[] | null;
   createdAt: string;
+}
+
+/** Résumé des boîtes autorisées d'un opérateur, sous son rôle. */
+export function scopeSummary(account: AccountInfo): string | null {
+  if (account.role !== 'operator') return null;
+  const scope = account.mailboxScope;
+  if (!scope) return 'Toutes les boîtes';
+  if (scope.length === 0) return 'Aucune boîte';
+  return scope.length === 1 ? '1 boîte autorisée' : `${scope.length} boîtes autorisées`;
 }
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -54,7 +65,7 @@ export async function fetchAccounts(fetchFn: typeof fetch = fetch): Promise<Acco
 
 async function send(
   fetchFn: typeof fetch,
-  method: 'POST' | 'PATCH',
+  method: 'POST' | 'PATCH' | 'PUT',
   url: string,
   payload: object,
 ): Promise<Outcome<null>> {
@@ -89,6 +100,14 @@ export const updateAccount = (
   patch: { role?: Role; disabled?: boolean; reason?: string },
   fetchFn: typeof fetch = fetch,
 ) => send(fetchFn, 'PATCH', `/api/accounts/${id}`, patch);
+
+/** Boîtes autorisées d'un opérateur (`null` = toutes), avec le motif inscrit au journal. */
+export const updateMailboxScope = (
+  id: number,
+  mailboxes: string[] | null,
+  reason: string,
+  fetchFn: typeof fetch = fetch,
+) => send(fetchFn, 'PUT', `/api/accounts/${id}/mailboxes`, { mailboxes, reason });
 
 /**
  * Réinitialise un mot de passe : le serveur en génère un temporaire et le rend ici, une seule

@@ -1,10 +1,13 @@
 import type { AuditLog, SearchIndex } from '@backup365/core';
 import type { FastifyInstance } from 'fastify';
 import { auditEvent, recordDenied } from './audit-events.js';
+import { OUT_OF_SCOPE, isOutOfScope, scopeOf } from './mailbox-scope.js';
 
 export const MAX_PAGE_SIZE = 100;
 /** Cible d'audit d'une recherche sans filtre de boîte. */
 const ALL_MAILBOXES = '*';
+/** Cible d'audit d'une recherche sans filtre d'un opérateur limité : ses boîtes autorisées. */
+const SCOPED_MAILBOXES = '*scope';
 
 interface SearchQuerystring {
   q?: string;
@@ -61,14 +64,32 @@ export function registerSearchRoutes(
       ) {
         return reply.code(400).send({ error: 'invalid_date' });
       }
+      // Opérateur limité (issue #648) : une boîte hors de sa liste ne renvoie rien, et la
+      // tentative est consignée ; sans filtre, la recherche se limite à ses boîtes.
+      const { mailbox } = req.query;
+      if (mailbox !== undefined && isOutOfScope(req, mailbox)) {
+        // Comme plus bas, le texte libre n'est journalisé que s'il désigne une boîte indexée.
+        const known = (await index.search({ mailbox, limit: 1, offset: 0 })).total > 0;
+        await audit.record(
+          auditEvent(req, 'access.denied', 'mail.search', {
+            ...(known ? { target: mailbox } : {}),
+            reason: OUT_OF_SCOPE,
+          }),
+        );
+        return { total: 0, limit: req.query.limit, offset: req.query.offset, items: [] };
+      }
+      const scope = scopeOf(req);
       // Les termes recherchés sont des données personnelles : ils ne sont jamais journalisés.
-      const page = await index.search(req.query);
+      const page = await index.search(
+        scope === undefined ? req.query : { ...req.query, mailboxes: scope },
+      );
       await audit.record(
         auditEvent(req, 'list.view', 'mail.search', {
           // Périmètre seul, jamais les termes. Le filtre `mailbox` est un texte libre : il n'est
-          // journalisé que s'il désigne une boîte indexée (au moins un résultat). `*` = toutes.
+          // journalisé que s'il désigne une boîte indexée (au moins un résultat). `*` = toutes,
+          // `*scope` = les boîtes autorisées d'un opérateur limité (issue #648).
           ...(req.query.mailbox === undefined
-            ? { target: ALL_MAILBOXES }
+            ? { target: scope === undefined ? ALL_MAILBOXES : SCOPED_MAILBOXES }
             : page.total > 0
               ? { target: req.query.mailbox }
               : {}),

@@ -28,9 +28,21 @@ import { deriveTotpKey } from './totp.js';
  */
 export const DEMO_DOMAIN = 'exemple.fr';
 
-export const DEMO_ACCOUNTS: readonly { username: string; role: Role; password: string }[] = [
+export const DEMO_ACCOUNTS: readonly {
+  username: string;
+  role: Role;
+  password: string;
+  /** Boîtes autorisées d'un opérateur limité (issue #648) ; absent = aucune limite. */
+  mailboxes?: readonly string[];
+}[] = [
   { username: 'admin-demo', role: 'admin', password: 'demonstration-admin' },
   { username: 'operateur-demo', role: 'operator', password: 'demonstration-operateur' },
+  {
+    username: 'operateur-limite',
+    role: 'operator',
+    password: 'demonstration-limite',
+    mailboxes: [`claire.durand@${DEMO_DOMAIN}`, `marc.lefevre@${DEMO_DOMAIN}`],
+  },
 ];
 
 /**
@@ -548,9 +560,14 @@ export async function seedDemo(
   plans?: SqlitePlanStore,
 ): Promise<void> {
   if (plans && plans.list().length === 0) seedDemoPlans(plans, now);
-  for (const { username, role, password } of DEMO_ACCOUNTS) {
+  for (const { username, role, password, mailboxes } of DEMO_ACCOUNTS) {
     if (!auth.accounts.findByUsername(username)) {
-      auth.accounts.create({ username, role, passwordHash: await auth.hash(password) });
+      const account = auth.accounts.create({
+        username,
+        role,
+        passwordHash: await auth.hash(password),
+      });
+      if (mailboxes) auth.accounts.setMailboxScope(account.id, mailboxes);
     }
   }
   if (audit && audit.head() === undefined) {

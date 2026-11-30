@@ -194,7 +194,8 @@ describe('AccountsView', () => {
       });
     const cell = table.props.columns.at(-1)!.cell({ ...accounts[1]!, oidc: true });
     walk((cell.props as { children: ReactNode }).children);
-    expect(buttons).toHaveLength(3);
+    // Le 4e, « Boîtes autorisées » (issue #648), reste actif : la liste se règle dans la console.
+    expect(buttons).toHaveLength(4);
     buttons.forEach((b) => b.props.onClick?.());
     expect(onReset).not.toHaveBeenCalled();
     expect(onRole).not.toHaveBeenCalled();

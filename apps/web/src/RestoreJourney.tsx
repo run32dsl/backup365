@@ -66,6 +66,7 @@ export const REASON_EXAMPLES = {
   changeRole: 'Ticket INC-12345 : changement de poste',
   disableAccount: 'Ticket INC-12345 : départ de l’agent',
   transfer: 'Ticket INC-12345 : départ d’un agent',
+  mailboxScope: 'Ticket INC-12345 : accès limité',
 } as const;
 
 /** Libellé du motif : « Motif <of> (obligatoire) », ex. « du lancement ». */

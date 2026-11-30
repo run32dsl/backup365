@@ -111,6 +111,16 @@ export function searchIndexContract(name: string, create: () => Promise<SearchIn
       expect(ids(await index.search({ ...base, q: 'facture', mailbox: 'mbx-2' }))).toEqual(['m4']);
     });
 
+    it('restricts to a list of mailboxes, an empty list matching nothing', async () => {
+      const index = await seeded();
+      const only = async (mailboxes: string[]) =>
+        ids(await index.search({ ...base, q: 'facture', mailboxes })).sort();
+      expect(await only(['mbx-2'])).toEqual(['m4']);
+      expect(await only(['mbx-1', 'mbx-2'])).toEqual(['m1', 'm4']);
+      expect(await only(['mbx-3'])).toEqual([]);
+      expect(await only([])).toEqual([]);
+    });
+
     it('paginates and reports the total', async () => {
       const index = await seeded();
       const first = await index.search({ ...base, mailbox: 'mbx-1', limit: 2 });

@@ -1031,6 +1031,21 @@ export const SCREENS = [
     },
   },
   {
+    // Opérateur limité de la démo (issue #648) : deux boîtes cochées sur cinq.
+    name: 'comptes-boites-autorisees',
+    hash: '#/comptes',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('table').first().waitFor();
+      await page.getByRole('button', { name: 'Boîtes autorisées : operateur-limite' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('checkbox').first().waitFor();
+      await dialog
+        .getByLabel('Motif de la modification (obligatoire)')
+        .fill('Ticket INC-12345 : accès limité au service comptable');
+    },
+  },
+  {
     name: 'comptes-desactiver',
     hash: '#/comptes',
     role: 'admin',
