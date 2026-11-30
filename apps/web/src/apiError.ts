@@ -24,6 +24,9 @@ export const API_ERRORS: Record<string, string> = {
   restore_unavailable:
     'Restauration indisponible : la console n’a pas encore le droit d’écrire dans Microsoft 365. Prévenez un administrateur.',
   index_unavailable: 'Index indisponible. Réessayez dans quelques minutes.',
+  out_of_scope:
+    'Cette boîte ne fait pas partie des boîtes autorisées pour votre compte. Demandez à un administrateur.',
+  operator_only: 'Seul un compte opérateur peut être limité à certaines boîtes.',
   internal_error: 'Erreur du serveur. Réessayez ; si elle persiste, prévenez un administrateur.',
 };
 

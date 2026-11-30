@@ -36,6 +36,11 @@ export interface Session {
   oidc: boolean;
   /** Double authentification activée sur ce compte. */
   totp: boolean;
+  /**
+   * Boîtes mail autorisées d'un opérateur limité (issue #648), relues en base à chaque requête ;
+   * `null` = aucune limite (administrateur, ou opérateur sans liste).
+   */
+  mailboxScope: readonly string[] | null;
   csrfToken: string;
 }
 
@@ -308,6 +313,7 @@ export class AuthService {
       mustChangePassword: account.mustChangePassword,
       oidc: account.oidc,
       totp: account.totpSecret !== null,
+      mailboxScope: account.role === 'operator' ? account.mailboxScope : null,
       csrfToken: session.csrfToken,
     };
   }

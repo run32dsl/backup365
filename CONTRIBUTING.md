@@ -102,8 +102,9 @@ construite par le serveur, voir l'ADR 0007) et
 
 `BACKUP365_DEMO=1` lance la console sans S3 ni Microsoft 365, sur un faux catalogue entièrement
 fictif (domaine `exemple.fr`, voir `apps/server/src/demo.ts`) et un bandeau « Mode démo : données
-fictives » sur tous les écrans. Comptes : `admin-demo` / `demonstration-admin` et `operateur-demo` /
-`demonstration-operateur`. Le serveur refuse de démarrer si une configuration de stockage réelle est
+fictives » sur tous les écrans. Comptes : `admin-demo` / `demonstration-admin`, `operateur-demo` /
+`demonstration-operateur` et `operateur-limite` / `demonstration-limite` (opérateur limité à deux
+boîtes mail, ADR 0027). Le serveur refuse de démarrer si une configuration de stockage réelle est
 présente ; utiliser un `BACKUP365_DATA_DIR` jetable.
 
 - `pnpm run captures` construit, lance le mode démo sur un port libre et écrit

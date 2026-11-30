@@ -56,7 +56,11 @@ const REASON_LABELS: Record<string, string> = {
   content_not_found: 'Contenu introuvable',
   content_unsupported: 'Contenu non pris en charge',
   confirmation_mismatch: 'Confirmation incorrecte',
+  out_of_scope: 'Boîte hors des boîtes autorisées',
+  'mailbox_scope:*': 'Boîtes autorisées : toutes',
 };
+
+const SCOPE_PREFIX = 'mailbox_scope:';
 
 const FIELD_LABELS: Record<string, string> = {
   name: 'nom',
@@ -100,6 +104,7 @@ function isSystemReason(text: string): boolean {
     text.startsWith('changed:') ||
     text.startsWith('outcome=') ||
     text.startsWith('from=') ||
+    text.startsWith(SCOPE_PREFIX) ||
     SYSTEM_CODE.test(text)
   );
 }
@@ -135,6 +140,10 @@ export function detailLabel(reason: string | undefined): string {
     return fields.length > 0 ? `Modifié : ${fields.join(', ')}` : '';
   }
   if (system.startsWith('from=')) return transferLabel(fieldsOf(system));
+  if (system.startsWith(SCOPE_PREFIX)) {
+    const ids = system.slice(SCOPE_PREFIX.length).split('|').filter(Boolean);
+    return ids.length > 0 ? `Boîtes autorisées : ${ids.join(', ')}` : 'Boîtes autorisées : aucune';
+  }
   return system.startsWith('outcome=') ? restoreLabel(system) : '';
 }
 
@@ -245,7 +254,9 @@ export function targetView(
         ? e.target?.split('/')[0]
         : e.target === '*'
           ? 'toutes les boîtes'
-          : e.target; // absent : entrée antérieure ou filtre sans boîte indexée
+          : e.target === '*scope'
+            ? 'ses boîtes autorisées'
+            : e.target; // absent : entrée antérieure ou filtre sans boîte indexée
     return scope ? { name: list, secondary: scope } : { name: list };
   }
   if (!e.target) return { name: NO_TARGET };

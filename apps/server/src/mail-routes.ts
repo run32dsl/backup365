@@ -7,6 +7,7 @@ import {
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { auditEvent, recordDenied } from './audit-events.js';
 import { toEml, EmlError } from './eml.js';
+import { OUT_OF_SCOPE, isOutOfScope } from './mailbox-scope.js';
 
 export const MIN_REASON_LENGTH = 3;
 export const MAX_REASON_LENGTH = 120;
@@ -46,6 +47,29 @@ export function registerMailRoutes(
 ) {
   const targetOf = (p: MailParams) => `${p.mailboxId}/${p.messageId}`;
 
+  /**
+   * Opérateur limité (issue #648) : une boîte hors de sa liste est refusée (403) et consignée,
+   * avant toute lecture de l'index (le refus ne dit pas si le mail existe).
+   */
+  async function deniedOutOfScope(
+    req: FastifyRequest<{ Params: MailParams }>,
+    reply: FastifyReply,
+    audit: AuditLog,
+    resource: string,
+  ): Promise<boolean> {
+    if (!isOutOfScope(req, req.params.mailboxId)) return false;
+    // La cible n'est journalisée que si elle désigne un mail indexé (pas de texte libre).
+    const known = (await index?.getMail(req.params.mailboxId, req.params.messageId)) != null;
+    await audit.record(
+      auditEvent(req, 'access.denied', resource, {
+        ...(known ? { target: targetOf(req.params) } : {}),
+        reason: OUT_OF_SCOPE,
+      }),
+    );
+    void reply.code(403).send({ error: OUT_OF_SCOPE });
+    return true;
+  }
+
   async function findMail(
     req: FastifyRequest<{ Params: MailParams }>,
     reply: FastifyReply,
@@ -71,6 +95,7 @@ export function registerMailRoutes(
     { schema: { params } },
     async (req, reply) => {
       if (!audit) return reply.code(503).send({ error: 'search_unavailable' });
+      if (await deniedOutOfScope(req, reply, audit, 'mail')) return reply;
       const mail = await findMail(req, reply, audit, 'mail');
       if (!mail) return reply;
       await audit.record(auditEvent(req, 'item.open', 'mail', { target: targetOf(req.params) }));
@@ -88,6 +113,8 @@ export function registerMailRoutes(
     },
     async (req, reply) => {
       if (!audit) return reply.code(503).send({ error: 'search_unavailable' });
+      // Avant le motif : une tentative hors périmètre est consignée même sans motif.
+      if (await deniedOutOfScope(req, reply, audit, 'mail.export')) return reply;
       const reason = cleanReason(req.body.reason);
       if (reason === null) return reply.code(400).send({ error: 'reason_required' });
       const mail = await findMail(req, reply, audit, 'mail.export');

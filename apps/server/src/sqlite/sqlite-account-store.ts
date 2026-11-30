@@ -19,6 +19,11 @@ export interface Account {
   mustChangePassword: boolean;
   /** Compte de connexion Microsoft : rôle fixé par les groupes Entra, pas de mot de passe local. */
   oidc: boolean;
+  /**
+   * Boîtes mail autorisées (issue #648) : `null` = aucune limite. Ne s'applique qu'au rôle
+   * `operator` ; un administrateur voit tout.
+   */
+  mailboxScope: string[] | null;
   createdAt: string;
 }
 
@@ -55,7 +60,22 @@ interface Row {
   must_change_password: number;
   oidc_subject: string | null;
   totp_secret: string | null;
+  mailbox_scope: string | null;
   created_at: string;
+}
+
+/**
+ * Lit la liste enregistrée. Une valeur illisible donne une liste vide (rien n'est visible) :
+ * jamais d'accès élargi par une donnée abîmée.
+ */
+function parseScope(value: string | null): string[] | null {
+  if (value === null) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
 function toRecord(row: Row): AccountRecord {
@@ -68,6 +88,7 @@ function toRecord(row: Row): AccountRecord {
     mustChangePassword: row.must_change_password === 1,
     oidc: row.oidc_subject !== null,
     totpSecret: row.totp_secret,
+    mailboxScope: parseScope(row.mailbox_scope),
     createdAt: row.created_at,
   };
 }
@@ -81,6 +102,7 @@ export function publicAccount(record: AccountRecord): Account {
     disabled: record.disabled,
     mustChangePassword: record.mustChangePassword,
     oidc: record.oidc,
+    mailboxScope: record.mailboxScope,
     createdAt: record.createdAt,
   };
 }
@@ -181,6 +203,14 @@ export class SqliteAccountStore {
          SELECT ?, 'admin', ?, ? WHERE NOT EXISTS (SELECT 1 FROM accounts) RETURNING *`,
       )
       .get(username, passwordHash, new Date().toISOString()) as unknown as Row | undefined;
+    return row && toRecord(row);
+  }
+
+  /** Enregistre les boîtes autorisées (`null` = aucune limite) ; `undefined` si le compte n'existe pas. */
+  setMailboxScope(id: number, scope: readonly string[] | null): AccountRecord | undefined {
+    const row = this.db
+      .prepare('UPDATE accounts SET mailbox_scope = ? WHERE id = ? RETURNING *')
+      .get(scope === null ? null : JSON.stringify(scope), id) as unknown as Row | undefined;
     return row && toRecord(row);
   }
 

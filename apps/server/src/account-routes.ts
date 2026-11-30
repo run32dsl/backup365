@@ -2,6 +2,7 @@ import type { AuditLog } from '@backup365/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AuthService } from './auth.js';
 import { usernameSchema } from './auth-routes.js';
+import { scopeAuditText } from './mailbox-scope.js';
 import { generateTemporaryPassword } from './password.js';
 import {
   LastAdminError,
@@ -17,6 +18,9 @@ const idParams = {
 } as const;
 
 const role = { type: 'string', enum: [...ROLES] } as const;
+
+/** Nombre maximal de boîtes autorisées sur un compte. */
+export const MAX_SCOPE_MAILBOXES = 500;
 
 /**
  * Gestion des comptes, réservée aux administrateurs (403 sinon) : lister, créer, désactiver,
@@ -163,6 +167,53 @@ export function registerAccountRoutes(
         }
         throw err;
       }
+    },
+  );
+
+  // Boîtes autorisées d'un opérateur (issue #648) : `null` retire la limite. Motif obligatoire.
+  app.put<{ Params: { id: number }; Body: { mailboxes: string[] | null; reason: string } }>(
+    '/api/accounts/:id/mailboxes',
+    {
+      schema: {
+        params: idParams,
+        body: {
+          type: 'object',
+          required: ['mailboxes', 'reason'],
+          additionalProperties: false,
+          properties: {
+            mailboxes: {
+              type: ['array', 'null'],
+              maxItems: MAX_SCOPE_MAILBOXES,
+              uniqueItems: true,
+              // Ni espace, ni `;`, `|` ou `*` : ces caractères séparent les champs du journal.
+              items: { type: 'string', minLength: 1, maxLength: 256, pattern: '^[^\\s;|*]+$' },
+            },
+            reason: { type: 'string', maxLength: 200 },
+          },
+        },
+      },
+    },
+    async (req, reply) => {
+      const ctx = guard(req, reply);
+      if (!ctx) return reply;
+      const reason = req.body.reason.trim();
+      if (!reason) return reply.code(400).send({ error: 'reason_required' });
+      const current = ctx.auth.accounts.findById(req.params.id);
+      if (!current) return reply.code(404).send({ error: 'account_not_found' });
+      // Un administrateur voit tout : une liste sur son compte n'aurait aucun effet.
+      if (req.body.mailboxes !== null && current.role !== 'operator') {
+        return reply.code(409).send({ error: 'operator_only' });
+      }
+      // Contrôle d'accès : consigné **avant** d'être appliqué. Sans trace, rien ne change.
+      await record(
+        ctx,
+        current.username,
+        'account.update',
+        `${scopeAuditText(req.body.mailboxes)};reason=${reason}`,
+      );
+      const account = ctx.auth.accounts.setMailboxScope(current.id, req.body.mailboxes);
+      if (!account) return reply.code(404).send({ error: 'account_not_found' });
+      return publicAccount(account);
     },
   );
 

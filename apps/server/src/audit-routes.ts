@@ -8,6 +8,7 @@ import {
 } from '@backup365/core';
 import type { FastifyInstance } from 'fastify';
 import { auditEvent } from './audit-events.js';
+import { scopeOf } from './mailbox-scope.js';
 
 interface AuditQuerystring {
   from?: string;
@@ -30,11 +31,17 @@ export type AuditItem = AuditEntry & { targetName?: string; targetMailbox?: stri
 /**
  * Ajoute à l'entrée l'objet du mail visé (`<boîte>/<identifiant>`), lu dans l'index à la
  * consultation : le journal chaîné n'est pas modifié (ADR 0004). Mail absent de l'index : rien.
+ * Mail d'une boîte hors des boîtes autorisées du lecteur (issue #648) : rien non plus.
  */
-async function withMailName(entry: AuditEntry, index: SearchIndex | undefined): Promise<AuditItem> {
+async function withMailName(
+  entry: AuditEntry,
+  index: SearchIndex | undefined,
+  scope: readonly string[] | undefined,
+): Promise<AuditItem> {
   const slash = entry.target?.indexOf('/') ?? -1;
   if (!index || !MAIL_RESOURCES.has(entry.resource) || !entry.target || slash <= 0) return entry;
   const mailbox = entry.target.slice(0, slash);
+  if (scope !== undefined && !scope.includes(mailbox)) return entry;
   try {
     const mail = await index.getMail(mailbox, entry.target.slice(slash + 1));
     return mail ? { ...entry, targetName: mail.subject, targetMailbox: mailbox } : entry;
@@ -125,8 +132,8 @@ export function registerAuditRoutes(
         hidden,
         limit: req.query.limit,
         offset: req.query.offset,
-        items: (await Promise.all(page.items.map((e) => withMailName(e, index)))).map((e) =>
-          withSiteName(e, sites),
+        items: (await Promise.all(page.items.map((e) => withMailName(e, index, scopeOf(req))))).map(
+          (e) => withSiteName(e, sites),
         ),
       };
     },

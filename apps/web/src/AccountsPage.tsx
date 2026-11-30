@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { createAccount, fetchAccounts, resetPassword, updateAccount } from './accounts.js';
+import {
+  createAccount,
+  fetchAccounts,
+  resetPassword,
+  updateAccount,
+  updateMailboxScope,
+} from './accounts.js';
+import { MailboxScopeDialog, scopeDone, type ScopeTarget } from './accounts/MailboxScope.js';
 import { AccountChangeDialog, changeDone, type AccountChange } from './AccountChange.js';
 import { AccountsView, type AccountActions, type AccountsState } from './accounts/AccountsView.js';
 import { CreateAccountDialog } from './accounts/CreateAccount.js';
@@ -24,6 +31,7 @@ export function AccountsPage() {
   const [reset, setReset] = useState<{ id: number; username: string } | null>(null);
   const [change, setChange] = useState<AccountChange | null>(null);
   const [creating, setCreating] = useState(false);
+  const [scopeOf, setScopeOf] = useState<ScopeTarget | null>(null);
   const [loadRequestId, setLoadRequestId] = useState<string>();
   const resetDone = useRef(false);
   const reload = useCallback(() => {
@@ -94,6 +102,16 @@ export function AccountsPage() {
     onReset: (id) => {
       setReset({ id, username: nameOf(id) });
     },
+    onScope: (id) => {
+      const account = Array.isArray(state) ? state.find((a) => a.id === id) : undefined;
+      if (account) {
+        setScopeOf({ id, username: account.username, scope: account.mailboxScope ?? null });
+      }
+    },
+  };
+  const runScope = (scope: string[] | null, reason: string) => {
+    if (!scopeOf) return Promise.resolve({ message: UNREACHABLE });
+    return run(scopeDone(scopeOf.username, scope), updateMailboxScope(scopeOf.id, scope, reason));
   };
   const runReset = async (reason: string) => {
     if (!reset) return { error: { message: UNREACHABLE } };
@@ -142,6 +160,13 @@ export function AccountsPage() {
               run={runChange}
               onClose={() => {
                 setChange(null);
+              }}
+            />
+            <MailboxScopeDialog
+              target={scopeOf}
+              run={runScope}
+              onClose={() => {
+                setScopeOf(null);
               }}
             />
             <ResetPasswordDialog

@@ -178,6 +178,12 @@ export class SqliteSearchIndex implements SearchIndex {
       where.push('m.mailbox_id = ?');
       params.push(query.mailbox);
     }
+    if (query.mailboxes !== undefined) {
+      if (query.mailboxes.length === 0) return empty;
+      // Liste passée en un seul paramètre JSON : aucune valeur n'entre dans le texte SQL.
+      where.push('m.mailbox_id IN (SELECT value FROM json_each(?))');
+      params.push(JSON.stringify(query.mailboxes));
+    }
     if (query.after !== undefined) {
       where.push('m.sent_at >= ?');
       params.push(utc(query.after));

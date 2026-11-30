@@ -26,6 +26,11 @@ export interface SearchQuery {
   /** Mots recherchés dans l'objet, l'expéditeur, les destinataires, le dossier, les pièces jointes. */
   q?: string;
   mailbox?: string;
+  /**
+   * Limite la recherche à ces boîtes (périmètre d'un opérateur, issue #648) ; une liste vide ne
+   * renvoie rien. Absent : toutes les boîtes.
+   */
+  mailboxes?: readonly string[];
   /** Fragment d'adresse ou de nom de l'expéditeur. */
   from?: string;
   /** Fragment d'adresse ou de nom d'un destinataire. */
