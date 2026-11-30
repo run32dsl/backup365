@@ -284,6 +284,7 @@ export function createServer(
               { catalog: catalogForPlans, maxAgeHours, workloads: statusWorkloads },
               app.log,
             ),
+          ...(storageStore && { storage: () => currentForecast(storageStore) }),
           logger: { error: (obj, msg) => app.log.error(obj, msg) },
         })
       : undefined;

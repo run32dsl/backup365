@@ -35,9 +35,11 @@ console ne connaît pas la taille du disque : l'administrateur la renseigne.
   `GET /api/storage/alert` (tout rôle connecté) : le niveau (`warning` au seuil, `full` à 100 %)
   et, pour un administrateur seulement, le pourcentage et la date estimée. Aucune lecture de
   contenu : pas de motif demandé, pas d'entrée au journal pour une consultation.
-- **Alertes** : sur l'accueil (sous le titre ; un stockage bloqué la remplace) et une ligne
-  « Stockage » dans le rapport par mail (`⚠` au seuil). Aucune dépendance ajoutée ; graphique en
-  SVG écrit à la main.
+- **Alertes** : sur l'accueil (sous le titre ; un stockage bloqué la remplace), une ligne
+  « Stockage » dans le rapport par mail (`⚠` au seuil) et l'événement `storage.threshold` du
+  webhook de supervision (`0028-webhook-de-supervision.md`), envoyé une fois quand le stockage
+  passe le seuil. La destination est celle de Réglages › Supervision : la page Stockage n'a aucun
+  réglage de destination. Aucune dépendance ajoutée ; graphique en SVG écrit à la main.
 
 ## Conséquences
 
@@ -45,7 +47,6 @@ console ne connaît pas la taille du disque : l'administrateur la renseigne.
   estimée n'apparaît qu'après 7 mesures.
 - La mesure liste tout le bucket une fois par jour : quelques requêtes S3 de plus, comme le
   recensement des sites (ADR 0006).
-- **Webhook non livré** : l'issue demande une alerte « par webhook au seuil », mais la console n'a
-  aucun envoi par webhook ni réglage de destination. Le choix de la destination (variable
-  d'environnement ou écran de réglages) et du format est une décision produit à prendre.
+- Le webhook ne repart qu'après un retour sous le seuil. Un stockage déjà au seuil quand le
+  webhook est activé n'envoie rien, comme les autres événements (« rien d'antérieur »).
 - L'aperçu du rapport dans Réglages ne montre pas encore la ligne « Stockage » ; le mail l'a.

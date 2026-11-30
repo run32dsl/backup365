@@ -1,8 +1,10 @@
 import type { DataType } from '@backup365/core';
 import { createHmac } from 'node:crypto';
 
-/** Les seuls événements envoyés (issue #655) ; `test` : bouton « Envoyer un essai ». */
-export const WEBHOOK_EVENTS = ['backup.failed', 'backup.late'] as const;
+/**
+ * Les seuls événements envoyés (issues #655 et #659) ; `test` : bouton « Envoyer un essai ».
+ */
+export const WEBHOOK_EVENTS = ['backup.failed', 'backup.late', 'storage.threshold'] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number] | 'test';
 
 /**

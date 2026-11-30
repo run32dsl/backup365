@@ -1,4 +1,7 @@
 import { dayNumber, dayOfNumber, utcDay } from '@backup365/core';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import { reportText, summarize } from './mail-report.js';
@@ -10,6 +13,10 @@ import { seedDemoStorage } from './storage-demo.js';
 import { StorageMeter, measureOf, type StorageUsageResult } from './storage-meter.js';
 import { currentForecast } from './storage-routes.js';
 import { sessionFor, testAuth, withHeaders } from './test-support.js';
+import { openDatabase } from './sqlite/open-database.js';
+import { SqliteWebhookStore, WEBHOOK_MIGRATIONS } from './sqlite/sqlite-webhook-store.js';
+import { WebhookSender, type WebhookPayload } from './webhook.js';
+import { WebhookService } from './webhook-service.js';
 
 const GO = 1e9;
 const totals = (bytes: number) => ({
@@ -270,5 +277,98 @@ describe('rapport par mail', () => {
       `Stockage : ⚠ 82 % (2,62 To sur 3,20 To) · seuil 80 % · saturation le ${date}`,
     );
     expect(reportText(summary, now, 'weekly')).not.toContain('Stockage');
+  });
+});
+
+/** Webhook de supervision branché sur un stockage de démonstration (2,62 To mesurés). */
+function webhookSetup() {
+  const store = SqliteStorageStore.open(':memory:');
+  const now = new Date();
+  seedDemoStorage(store, [], now.getTime());
+  const hooks = SqliteWebhookStore.open(':memory:');
+  const bodies: WebhookPayload[] = [];
+  const sender = new WebhookSender({
+    post: (_url, init) => {
+      bodies.push(JSON.parse(init.body) as WebhookPayload);
+      return Promise.resolve({ status: 204 });
+    },
+    logger: { warn: () => undefined },
+  });
+  const service = new WebhookService({
+    store: hooks,
+    plans: SqlitePlanStore.open(':memory:'),
+    sender,
+    tenant: null,
+    storage: () => currentForecast(store, now),
+    logger: { error: () => undefined },
+    now: () => now,
+  });
+  hooks.save('https://supervision.exemple.invalid/hook', 'un-secret-de-test-assez-long', '');
+  const capacity = (capacityBytes: number | null) =>
+    store.saveSettings({ capacityBytes, thresholdPct: 80 }, 'x');
+  const pass = async () => {
+    await service.tick();
+    await sender.idle();
+  };
+  return { hooks, bodies, capacity, pass };
+}
+
+describe('webhook au seuil du stockage', () => {
+  it('envoie storage.threshold une fois au passage du seuil, et de nouveau après un retour dessous', async () => {
+    const { bodies, capacity, pass } = webhookSetup();
+    capacity(4e12); // 65 % : sous le seuil
+    await pass();
+    expect(bodies).toHaveLength(0);
+    capacity(3.2e12); // 82 %
+    await pass();
+    await pass(); // une seule fois
+    expect(bodies.map((b) => b.event)).toEqual(['storage.threshold']);
+    expect(bodies[0]).toMatchObject({ plan: null, workloads: [], tenant: null });
+    expect(plain(bodies[0]!.text)).toContain(
+      'Stockage : ⚠ 82 % (2,62 To sur 3,20 To) · seuil 80 %',
+    );
+    capacity(4e12); // retour sous le seuil
+    await pass();
+    capacity(3.2e12);
+    await pass();
+    expect(bodies).toHaveLength(2);
+  });
+
+  it('n’envoie rien sans capacité, ni pour un stockage déjà au seuil à l’activation', async () => {
+    const { hooks, bodies, capacity, pass } = webhookSetup();
+    capacity(null); // pas de seuil
+    await pass();
+    expect(hooks.cursor().storageAlert).toBeNull();
+    capacity(3.2e12); // premier relevé, déjà au seuil : rien d'antérieur n'est envoyé
+    await pass();
+    await pass();
+    expect(bodies).toHaveLength(0);
+    expect(hooks.cursor().storageAlert).toBe(true);
+  });
+
+  it('repart de « pas encore relevé » à la réactivation du webhook', () => {
+    const { hooks } = webhookSetup();
+    hooks.markStorage(true);
+    hooks.save(null, undefined, '');
+    hooks.save('https://supervision.exemple.invalid/hook', 'un-secret-de-test-assez-long', '');
+    expect(hooks.cursor().storageAlert).toBeNull();
+  });
+
+  it('migre une base du webhook créée avant #659 sans perdre son réglage', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'b365-webhook-')), 'webhook.sqlite');
+    openDatabase(path, WEBHOOK_MIGRATIONS.slice(0, 1))
+      .prepare(
+        "INSERT INTO webhook_settings (id, url, secret, updated_at, last_failure_at, late_plans) VALUES (1, 'https://supervision.exemple.invalid/hook', 'un-secret-de-test-assez-long', '', '', '[]')",
+      )
+      .run();
+    const hooks = SqliteWebhookStore.open(path);
+    expect(hooks.settings()).toEqual({
+      url: 'https://supervision.exemple.invalid/hook',
+      secretSet: true,
+    });
+    expect(hooks.cursor()).toEqual({ lastFailureAt: '', latePlans: [], storageAlert: null });
+    hooks.markStorage(false);
+    expect(hooks.cursor().storageAlert).toBe(false);
+    hooks.close();
   });
 });

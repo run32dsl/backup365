@@ -20,6 +20,8 @@ export interface WebhookCursor {
   lastFailureAt: string;
   /** Plans déjà signalés en retard ; `null` : pas encore relevé depuis l'activation. */
   latePlans: string[] | null;
+  /** Stockage déjà signalé au seuil (issue #659) ; `null` : pas encore relevé depuis l'activation. */
+  storageAlert: boolean | null;
 }
 
 export const WEBHOOK_MIGRATIONS: readonly Migration[] = [
@@ -36,6 +38,12 @@ export const WEBHOOK_MIGRATIONS: readonly Migration[] = [
       late_plans TEXT
     );`,
   },
+  {
+    version: 2,
+    name: 'webhook-storage-alert',
+    // 1 : stockage au seuil déjà signalé ; 0 : sous le seuil ; NULL : pas encore relevé.
+    sql: 'ALTER TABLE webhook_settings ADD COLUMN storage_alert INTEGER;',
+  },
 ];
 
 interface Row {
@@ -43,6 +51,7 @@ interface Row {
   secret: string | null;
   last_failure_at: string;
   late_plans: string | null;
+  storage_alert: number | null;
 }
 
 /** Réglage du webhook et curseurs d'envoi dans `webhook.sqlite`. */
@@ -92,10 +101,11 @@ export class SqliteWebhookStore {
       .prepare(
         `UPDATE webhook_settings SET url = ?, secret = ?, updated_at = ?,
            last_failure_at = CASE WHEN ? THEN ? ELSE last_failure_at END,
-           late_plans = CASE WHEN ? THEN NULL ELSE late_plans END
+           late_plans = CASE WHEN ? THEN NULL ELSE late_plans END,
+           storage_alert = CASE WHEN ? THEN NULL ELSE storage_alert END
          WHERE id = 1`,
       )
-      .run(url, nextSecret, now, enabling ? 1 : 0, now, enabling ? 1 : 0);
+      .run(url, nextSecret, now, enabling ? 1 : 0, now, enabling ? 1 : 0, enabling ? 1 : 0);
   }
 
   cursor(): WebhookCursor {
@@ -104,7 +114,14 @@ export class SqliteWebhookStore {
     return {
       lastFailureAt: row?.last_failure_at ?? '',
       latePlans: Array.isArray(late) ? late.filter((id) => typeof id === 'string') : null,
+      storageAlert: row?.storage_alert == null ? null : row.storage_alert === 1,
     };
+  }
+
+  markStorage(alert: boolean): void {
+    this.db
+      .prepare('UPDATE webhook_settings SET storage_alert = ? WHERE id = 1')
+      .run(alert ? 1 : 0);
   }
 
   markFailures(finishedAt: string): void {

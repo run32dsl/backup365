@@ -464,7 +464,9 @@ Sources › « Stockage » (administrateurs) montre la place occupée par les sa
 La console mesure le bucket une fois par jour et garde 91 mesures dans `storage.sqlite`
 (dossier de données, reconstructible : seul l'historique est perdu). Elle ne connaît pas la taille
 du disque : renseignez-la avec « Renseigner la capacité » pour obtenir la date estimée et
-l'alerte (seuil réglable, 80 % par défaut), affichée sur l'accueil et dans le rapport par mail.
+l'alerte (seuil réglable, 80 % par défaut), affichée sur l'accueil et dans le rapport par mail,
+et envoyée au webhook de supervision s'il est réglé (événement `storage.threshold`, voir
+`docs/supervision.md`).
 
 ## Dépannage : erreurs de l'API
 

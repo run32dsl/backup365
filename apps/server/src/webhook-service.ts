@@ -1,4 +1,10 @@
-import { alignCompliance, planCompliance, type StatusRow } from '@backup365/core';
+import {
+  alignCompliance,
+  planCompliance,
+  storageReportLine,
+  type StatusRow,
+  type StorageForecast,
+} from '@backup365/core';
 import type { SqlitePlanStore, StoredPlan } from './sqlite/sqlite-plan-store.js';
 import type { SqliteWebhookStore, WebhookSettings } from './sqlite/sqlite-webhook-store.js';
 import type { AttemptOutcome, WebhookEvent, WebhookPayload, WebhookSender } from './webhook.js';
@@ -17,6 +23,8 @@ export interface WebhookServiceOptions {
   tenant: string | null;
   /** Lignes de la page Sources : le retard se juge comme sur Plans de protection. */
   rows?: () => Promise<StatusRow[] | undefined>;
+  /** Prévision du stockage (issue #659) : `storage.threshold` au passage du seuil. */
+  storage?: () => StorageForecast | null;
   logger: { error(obj: Record<string, unknown>, msg: string): void };
   now?: () => Date;
   tickMs?: number;
@@ -150,6 +158,18 @@ export class WebhookService {
       }
     }
     store.markLate(late.map((p) => p.id));
+
+    // Stockage au seuil (issue #659) : un message au passage du seuil, puis plus rien tant qu'il
+    // n'est pas redescendu dessous. Sans capacité renseignée, aucun seuil : rien ne change.
+    const forecast = this.options.storage?.();
+    if (forecast && forecast.level !== null) {
+      const alert = forecast.level !== 'ok';
+      if (alert && cursor.storageAlert === false) {
+        const text = `Seuil d’alerte du stockage atteint. ${storageReportLine(forecast)}.`;
+        sender.deliver(target, this.payload('storage.threshold', null, text, now.toISOString()));
+      }
+      store.markStorage(alert);
+    }
   }
 
   start(): void {
