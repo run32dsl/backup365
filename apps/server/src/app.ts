@@ -21,6 +21,8 @@ import type { OidcService } from './oidc.js';
 import { registerOidcRoutes } from './oidc-routes.js';
 import type { SimulatedOidcProvider } from './oidc-simulated.js';
 import { registerCatalogRoutes } from './catalog-routes.js';
+import type { ComplianceStorage } from './compliance-dossier.js';
+import { registerComplianceRoutes } from './compliance-routes.js';
 import { registerConfigurationRoutes } from './configuration-routes.js';
 import { registerMailRoutes } from './mail-routes.js';
 import type { DriveRestoreService } from './drive-restore-service.js';
@@ -95,6 +97,8 @@ export interface AppOptions {
   webDir?: string;
   /** Mode démo : `/api/health` l'annonce, l'interface affiche un bandeau. */
   demo?: boolean;
+  /** Lieu et chiffrement du stockage, décrits dans le dossier de conformité ; inconnus par défaut. */
+  complianceStorage?: ComplianceStorage;
 }
 
 /** Champs jamais écrits dans le journal (secrets, jetons, cookies). */
@@ -152,6 +156,7 @@ export function buildApp({
   status = { maxAgeHours: DEFAULT_MAX_AGE_HOURS, workloads: ['mail', 'onedrive', 'sharepoint'] },
   webDir,
   demo = false,
+  complianceStorage = { location: null, encrypted: null },
 }: AppOptions): FastifyInstance {
   const app = Fastify({
     logger,
@@ -238,6 +243,7 @@ export function buildApp({
   });
   void app.register((scope, _opts, done) => {
     registerAuditRoutes(scope, audit, searchIndex, catalog);
+    registerComplianceRoutes(scope, { plans, audit, catalog, storage: complianceStorage, demo });
     done();
   });
   void app.register((scope, _opts, done) => {

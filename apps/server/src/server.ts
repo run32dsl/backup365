@@ -40,10 +40,12 @@ import {
   DEMO_STORAGE,
   DEMO_TOTP_KEY,
   demoFactory,
+  DEMO_COMPLIANCE_STORAGE,
   isDemo,
   onlyDemoAccounts,
   seedDemo,
 } from './demo.js';
+import { storageDescription, type ComplianceStorage } from './compliance-dossier.js';
 import { SearchIndexer } from './search-indexer.js';
 import { tryOpenAccountStore } from './sqlite/open-account-store.js';
 import { tryOpenAuditLog } from './sqlite/open-audit-log.js';
@@ -113,6 +115,7 @@ export function createServer(
   let oidc: OidcService | undefined;
   let oidcSimulated: SimulatedOidcProvider | undefined;
   let mailer: Mailer;
+  let complianceStorage: ComplianceStorage = { location: null, encrypted: null };
   try {
     secretEnv = withSecretFiles(env, readFile);
     // Connexion Microsoft : désactivée tant qu'aucune variable BACKUP365_OIDC_* n'est donnée.
@@ -131,6 +134,8 @@ export function createServer(
     // stockage prêt et les deux variables BACKUP365_M365_*.
     const m365 = demo ? undefined : parseM365Config(secretEnv);
     const storage = startup.status === 'ready' && !demo ? parseStorageConfig(secretEnv) : undefined;
+    if (demo) complianceStorage = DEMO_COMPLIANCE_STORAGE;
+    else if (storage) complianceStorage = storageDescription(storage);
     // Rapports par mail : Graph `sendMail` avec la même application (ADR 0023).
     const sender = parseReportSender(env['BACKUP365_REPORT_SENDER']);
     mailer = demo
@@ -325,6 +330,7 @@ export function createServer(
     backupConfigured: executeur !== undefined,
     trustProxy,
     ...(demo ? { demo } : {}),
+    complianceStorage,
     ...(indexer ? { indexer } : {}),
     ...(webDir ? { webDir } : {}),
   });

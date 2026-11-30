@@ -88,6 +88,12 @@ export const DEMO_STORAGE: StorageConfig = {
   encryptionPassphrase: 'demonstration-fictive',
 };
 
+/** Stockage décrit dans le dossier de conformité de démonstration (issue #658). */
+export const DEMO_COMPLIANCE_STORAGE = {
+  location: 'Stockage de démonstration (aucune donnée réelle)',
+  encrypted: true,
+} as const;
+
 /** `BACKUP365_DEMO=1` demandé ? Toute autre valeur (y compris absente) laisse le mode réel. */
 export function isDemo(env: Record<string, string | undefined>): boolean {
   return env['BACKUP365_DEMO'] === '1';

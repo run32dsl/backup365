@@ -448,6 +448,15 @@ moins qu'elle ne le laisse croire. Sans `BACKUP365_AUDIT_ANCHOR_DIR`, ou s'il es
 `GET /api/status` indique « ancrage du journal : non configuré ». `audit-verify` contrôle alors
 aussi les ancres (code 1 en cas d'écart).
 
+## Dossier de conformité RGPD
+
+Réglages › « Conformité » (administrateurs) produit, pour une période et avec un motif, un dossier
+HTML imprimable et deux CSV : les plans de protection (contenu, durée et justification de
+conservation, stockage, chiffrement), puis les consultations, exports et restaurations du journal
+d'audit, avec le contrôle d'intégrité de la chaîne (ADR 0027). Aucun contenu de mail ni de fichier
+n'y figure. Le lieu de stockage indiqué est l'hôte de `BACKUP365_S3_ENDPOINT` et sa région. La
+console ne garde pas les fichiers : chaque génération est inscrite au journal d'audit.
+
 ## Dépannage : erreurs de l'API
 
 Toute réponse d'erreur de l'API (4xx, 5xx) est journalisée en JSON (`warn` ou `error`) avec la
