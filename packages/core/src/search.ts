@@ -30,6 +30,13 @@ export interface SearchQuery {
   from?: string;
   /** Fragment d'adresse ou de nom d'un destinataire. */
   to?: string;
+  /**
+   * Adresse ou nom cherché comme expéditeur **ou** destinataire : ses mots se suivent, dans cet
+   * ordre, dans l'un ou l'autre champ (le dernier peut être un début de mot).
+   */
+  party?: string;
+  /** Mots cherchés dans l'objet seul. */
+  subject?: string;
   /** Borne basse incluse, ISO 8601 UTC. */
   after?: string;
   /** Borne haute exclue, ISO 8601 UTC. */

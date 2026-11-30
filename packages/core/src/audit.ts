@@ -25,8 +25,9 @@ export function isAuditAction(value: string): value is AuditAction {
 }
 
 /**
- * Événement du journal d'audit. Il ne contient jamais les termes recherchés ni le contenu d'un
- * élément (données personnelles) : seulement qui a fait quoi, sur quelle ressource, et quand.
+ * Événement du journal d'audit. Il ne contient jamais le contenu d'un élément (données
+ * personnelles) : seulement qui a fait quoi, sur quelle ressource, et quand. Les termes
+ * recherchés n'y figurent pas, sauf pour la recherche dans toutes les boîtes (ADR 0026).
  */
 export interface AuditEvent {
   /** Horodatage UTC, ISO 8601. */

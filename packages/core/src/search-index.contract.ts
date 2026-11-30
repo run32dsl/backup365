@@ -75,6 +75,25 @@ export function searchIndexContract(name: string, create: () => Promise<SearchIn
       expect(ids(await index.search({ ...base, to: 'erin' }))).toEqual(['m3']);
     });
 
+    it('finds an address as sender or recipient, in any mailbox', async () => {
+      const index = await seeded();
+      const sorted = async (party: string) => ids(await index.search({ ...base, party })).sort();
+      expect(await sorted('carol@example.test')).toEqual(['m2']);
+      expect(await sorted('erin@example.test')).toEqual(['m3']);
+      expect(await sorted('bob@example.test')).toEqual(['m1', 'm2', 'm4']);
+      expect(await sorted('alice@example.test')).toEqual(['m1', 'm3', 'm4']);
+      // Les mots de l'adresse se suivent dans un même champ : pas de mélange d'adresses.
+      expect(await sorted('alice bob')).toEqual([]);
+      expect(await sorted('@.')).toEqual([]);
+    });
+
+    it('filters by subject only', async () => {
+      const index = await seeded();
+      expect(ids(await index.search({ ...base, subject: 'facture' })).sort()).toEqual(['m1', 'm4']);
+      expect(ids(await index.search({ ...base, subject: 'inbox' }))).toEqual([]);
+      expect(ids(await index.search({ ...base, subject: 'alice' }))).toEqual([]);
+    });
+
     it('filters by date range, upper bound excluded, newest first', async () => {
       const index = await seeded();
       const page = await index.search({
