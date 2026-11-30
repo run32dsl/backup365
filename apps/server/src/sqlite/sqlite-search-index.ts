@@ -156,10 +156,15 @@ export class SqliteSearchIndex implements SearchIndex {
       ...matchTerms(query.q ?? ''),
       ...matchTerms(query.from ?? '', 'sender'),
       ...matchTerms(query.to ?? '', 'recipients'),
+      ...matchTerms(query.subject ?? '', 'subject'),
+      // Une adresse : ses mots se suivent dans l'expéditeur ou dans les destinataires.
+      ...(query.party === undefined
+        ? []
+        : [`{sender recipients} : "${words(query.party).join(' ')}"*`]),
     ];
     // Une saisie sans aucun mot (ponctuation seule) ne correspond à rien.
     const empty = { total: 0, items: [] };
-    for (const field of [query.q, query.from, query.to]) {
+    for (const field of [query.q, query.from, query.to, query.subject, query.party]) {
       if (field !== undefined && words(field).length === 0) return empty;
     }
 

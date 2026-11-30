@@ -37,6 +37,7 @@ import type { PlanScheduler } from './plan-scheduler.js';
 import { registerRetentionRoutes } from './retention-routes.js';
 import type { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import type { SearchIndexer } from './search-indexer.js';
+import { registerSearchAllRoutes } from './search-all-routes.js';
 import { registerSearchRoutes } from './search-routes.js';
 import { registerWebRoutes } from './static-web.js';
 import { registerOverviewRoutes } from './overview-routes.js';
@@ -235,6 +236,7 @@ export function buildApp({
   });
   void app.register((scope, _opts, done) => {
     registerSearchRoutes(scope, searchIndex, audit);
+    registerSearchAllRoutes(scope, searchIndex, audit);
     done();
   });
   void app.register((scope, _opts, done) => {
