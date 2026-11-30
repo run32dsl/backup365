@@ -16,6 +16,7 @@ import {
   withSecretFiles,
 } from './config.js';
 import { AuthService } from './auth.js';
+import { deriveTotpKey } from './totp.js';
 import { entraEndpoints, OidcService, parseOidcConfig } from './oidc.js';
 import type { SimulatedOidcProvider } from './oidc-simulated.js';
 import { DriveRestoreService } from './drive-restore-service.js';
@@ -37,6 +38,7 @@ import {
   createDemoRestorer,
   createDemoSiteRestorer,
   DEMO_STORAGE,
+  DEMO_TOTP_KEY,
   demoFactory,
   isDemo,
   onlyDemoAccounts,
@@ -93,8 +95,6 @@ export function createServer(
     openedAudit.audit?.close();
     openedAccounts.store?.close();
   };
-  const auth = openedAccounts.store ? new AuthService({ store: openedAccounts.store }) : undefined;
-
   if (demo && openedAccounts.store && !onlyDemoAccounts(openedAccounts.store)) {
     closeDatabases();
     throw new Error(
@@ -161,6 +161,14 @@ export function createServer(
     closeDatabases();
     throw err;
   }
+
+  // Secrets de double authentification chiffrés par une clé dérivée de la phrase de chiffrement ;
+  // la démo a sa clé publique (ses comptes le sont aussi).
+  const passphrase = secretEnv['BACKUP365_ENCRYPTION_PASSPHRASE'];
+  const totpKey = demo ? DEMO_TOTP_KEY : passphrase ? deriveTotpKey(passphrase) : undefined;
+  const auth = openedAccounts.store
+    ? new AuthService({ store: openedAccounts.store, ...(totpKey ? { totpKey } : {}) })
+    : undefined;
 
   const anchor = resolveAnchorConfig(
     env['BACKUP365_AUDIT_ANCHOR_DIR'],

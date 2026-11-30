@@ -1972,6 +1972,26 @@ main.auth {
 .auth a.btn {
   text-decoration: none;
 }
+/* Double authentification (profil) : la clé à recopier, lisible et découpée en groupes. */
+.totp-steps {
+  padding-left: var(--space-4);
+}
+.totp-steps li + li {
+  margin-top: var(--space-2);
+}
+.totp-key {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 1.125rem;
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+}
 /* Pied de page (version) sous le bloc de connexion. */
 .login-page {
   min-height: 100vh;

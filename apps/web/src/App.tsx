@@ -185,7 +185,13 @@ function AppGate({ health }: { health: HealthState }) {
           />
         </div>
       ) : (
-        <Console user={gate.session.user} onLogout={leave} health={health} flash={flash} />
+        <Console
+          user={gate.session.user}
+          onLogout={leave}
+          health={health}
+          flash={flash}
+          onSessionChange={refresh}
+        />
       );
   }
 }

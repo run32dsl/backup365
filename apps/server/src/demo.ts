@@ -19,6 +19,7 @@ import {
 import { SimulatedOidcProvider } from './oidc-simulated.js';
 import type { Role } from './sqlite/sqlite-account-store.js';
 import type { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
+import { deriveTotpKey } from './totp.js';
 
 /**
  * Mode démo (`BACKUP365_DEMO=1`) : un faux SDK Atlas en mémoire et un jeu de données entièrement
@@ -31,6 +32,12 @@ export const DEMO_ACCOUNTS: readonly { username: string; role: Role; password: s
   { username: 'admin-demo', role: 'admin', password: 'demonstration-admin' },
   { username: 'operateur-demo', role: 'operator', password: 'demonstration-operateur' },
 ];
+
+/**
+ * Clé de chiffrement des secrets de double authentification en démo : publique, comme les mots
+ * de passe de démonstration (la démo n'a pas de phrase de chiffrement).
+ */
+export const DEMO_TOTP_KEY = deriveTotpKey('backup365-demonstration');
 
 /** Compte du fournisseur Microsoft simulé de la démo (ADR 0015) ; il reçoit le rôle `operator`. */
 export const DEMO_OIDC_USERNAME = `compte-microsoft@${DEMO_DOMAIN}`;

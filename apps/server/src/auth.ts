@@ -13,6 +13,7 @@ import {
   type Role,
   type SqliteAccountStore,
 } from './sqlite/sqlite-account-store.js';
+import { base32Encode, matchTotp, newTotpSecret, openTotpSecret, sealTotpSecret } from './totp.js';
 
 /** Expiration d'une session après cette durée sans requête. */
 export const SESSION_IDLE_MS = 8 * 60 * 60 * 1000;
@@ -33,8 +34,33 @@ export interface Session {
   role: Role;
   mustChangePassword: boolean;
   oidc: boolean;
+  /** Double authentification activée sur ce compte. */
+  totp: boolean;
   csrfToken: string;
 }
+
+/** Issue de la deuxième étape de connexion (code temporaire). */
+export type TotpLoginResult =
+  | { ok: true; account: AccountRecord }
+  | {
+      ok: false;
+      /** `expired` : étape inconnue ou périmée, à reprendre au mot de passe. */
+      reason: 'expired' | 'bad_code' | 'locked' | 'unavailable';
+      account?: AccountRecord;
+      retryAfterSec?: number;
+      firstLock?: boolean;
+    };
+
+/** Issue de la confirmation d'activation de la double authentification. */
+export type TotpEnableResult = {
+  outcome: 'ok' | 'wrong_password' | 'bad_code' | 'expired' | 'locked' | 'unavailable';
+  retryAfterSec?: number;
+  firstLock?: boolean;
+};
+
+/** Durée de l'étape « code » après un mot de passe juste, et d'une activation commencée. */
+export const TOTP_CHALLENGE_MS = 5 * 60_000;
+const TOTP_SETUP_MS = 15 * 60_000;
 
 export type LoginResult =
   | { ok: true; account: AccountRecord }
@@ -145,6 +171,11 @@ export interface AuthOptions {
   store: SqliteAccountStore;
   now?: () => number;
   hashParams?: ScryptParams;
+  /**
+   * Clé de chiffrement des secrets de double authentification (`deriveTotpKey`). Sans elle,
+   * l'activation est refusée, et un compte qui l'a activée ne peut pas se connecter (fail-closed).
+   */
+  totpKey?: Buffer;
 }
 
 const sha256 = (value: string): string => createHash('sha256').update(value).digest('hex');
@@ -173,11 +204,17 @@ export class AuthService {
   >();
   /** Empreinte factice calculée dès le départ : le 1er essai sur un nom inconnu n'est pas plus lent. */
   private readonly dummyHash: Promise<string>;
+  private readonly totpKey: Buffer | undefined;
+  /** Étapes « code » en attente (clé : SHA-256 du jeton), après un mot de passe juste. */
+  private readonly challenges = new Map<string, { accountId: number; expires: number }>();
+  /** Activations commencées, pas encore confirmées par un premier code : jamais en base. */
+  private readonly pendingTotp = new Map<number, { secret: Buffer; expires: number }>();
 
-  constructor({ store, now = Date.now, hashParams = DEFAULT_SCRYPT_PARAMS }: AuthOptions) {
+  constructor({ store, now = Date.now, hashParams = DEFAULT_SCRYPT_PARAMS, totpKey }: AuthOptions) {
     this.store = store;
     this.now = now;
     this.hashParams = hashParams;
+    this.totpKey = totpKey;
     this.throttle = new LoginThrottle(now);
     this.dummyHash = this.hash('dummy-password-for-timing');
     this.dummyHash.catch(() => undefined);
@@ -232,7 +269,9 @@ export class AuthService {
         this.throttle.fail(keys);
         return { ok: false, reason: 'disabled', account };
       }
-      this.throttle.reset(keys[0]!);
+      // Avec la double authentification, le compteur du compte n'est remis à zéro qu'après le
+      // code : un mot de passe connu ne rouvre pas d'essais de code.
+      if (!account.totpSecret) this.throttle.reset(keys[0]!);
       return { ok: true, account };
     } finally {
       this.throttle.end(keys);
@@ -268,19 +307,151 @@ export class AuthService {
       role: account.role,
       mustChangePassword: account.mustChangePassword,
       oidc: account.oidc,
+      totp: account.totpSecret !== null,
       csrfToken: session.csrfToken,
     };
+  }
+
+  /** Vrai si la console sait chiffrer les secrets de double authentification. */
+  get totpAvailable(): boolean {
+    return this.totpKey !== undefined;
+  }
+
+  /** Ouvre l'étape « code » d'un compte dont le mot de passe est juste ; renvoie son jeton. */
+  startTotpChallenge(account: Account): string {
+    const now = this.now();
+    if (this.challenges.size >= MAX_SESSIONS) {
+      for (const [key, c] of this.challenges) if (c.expires <= now) this.challenges.delete(key);
+      if (this.challenges.size >= MAX_SESSIONS) this.challenges.clear();
+    }
+    const token = randomBytes(32).toString('base64url');
+    this.challenges.set(sha256(token), { accountId: account.id, expires: now + TOTP_CHALLENGE_MS });
+    return token;
+  }
+
+  /**
+   * Vérifie le code de l'étape de connexion, sous la même temporisation que le mot de passe
+   * (par compte et par adresse IP). Un code ne sert qu'une fois.
+   */
+  verifyTotpLogin(challenge: string, code: string, ip: string): TotpLoginResult {
+    const key = sha256(challenge);
+    const pending = this.challenges.get(key);
+    const now = this.now();
+    const account = pending && this.store.findById(pending.accountId);
+    if (!pending || pending.expires <= now || !account || account.disabled || !account.totpSecret) {
+      this.challenges.delete(key);
+      return { ok: false, reason: 'expired' };
+    }
+    const keys = [`u:${account.username.toLowerCase()}`, `i:${ip}`];
+    const waitMs = this.throttle.remainingMs(keys);
+    if (waitMs > 0) {
+      return {
+        ok: false,
+        reason: 'locked',
+        account,
+        retryAfterSec: Math.ceil(waitMs / 1000),
+        firstLock: this.throttle.claimLockReport(keys),
+      };
+    }
+    const secret = this.totpKey && openTotpSecret(this.totpKey, account.id, account.totpSecret);
+    if (!secret) return { ok: false, reason: 'unavailable', account };
+    const step = matchTotp(secret, code, now);
+    if (step === undefined || !this.store.acceptTotpStep(account.id, step)) {
+      this.throttle.fail(keys);
+      return { ok: false, reason: 'bad_code', account };
+    }
+    this.challenges.delete(key);
+    this.throttle.reset(keys[0]!);
+    return { ok: true, account };
+  }
+
+  /**
+   * Commence l'activation : un secret neuf, gardé en mémoire jusqu'au premier code juste, rendu
+   * en base32 pour l'application d'authentification.
+   */
+  startTotpSetup(
+    accountId: number,
+  ): { secret: string } | { error: 'unavailable' | 'already' | 'oidc' } {
+    const account = this.store.findById(accountId);
+    // Compte Microsoft : la double authentification relève d'Entra ID, pas de la console.
+    if (account?.oidc) return { error: 'oidc' };
+    if (!this.totpKey || !account) return { error: 'unavailable' };
+    if (account.totpSecret) return { error: 'already' };
+    const now = this.now();
+    for (const [id, p] of this.pendingTotp) if (p.expires <= now) this.pendingTotp.delete(id);
+    const secret = newTotpSecret();
+    this.pendingTotp.set(accountId, { secret, expires: now + TOTP_SETUP_MS });
+    return { secret: base32Encode(secret) };
+  }
+
+  /**
+   * Confirme l'activation par le mot de passe actuel et un premier code juste ; seul ce succès
+   * écrit le secret (chiffré) en base. Le mot de passe empêche qu'une session volée lie le compte
+   * à l'application d'un tiers. Les échecs comptent dans la temporisation du compte. Les autres
+   * sessions du compte sont fermées (`token` : la session gardée).
+   */
+  async confirmTotpSetup(
+    accountId: number,
+    token: string,
+    password: string,
+    code: string,
+  ): Promise<TotpEnableResult> {
+    const account = this.store.findById(accountId);
+    if (!this.totpKey || !account) return { outcome: 'unavailable' };
+    const pending = this.pendingTotp.get(accountId);
+    if (!pending || pending.expires <= this.now()) return { outcome: 'expired' };
+    const keys = [`u:${account.username.toLowerCase()}`];
+    const waitMs = this.throttle.remainingMs(keys);
+    if (waitMs > 0 || this.throttle.busy(keys)) {
+      return {
+        outcome: 'locked',
+        retryAfterSec: Math.ceil((waitMs > 0 ? waitMs : BASE_LOCK_MS) / 1000),
+        firstLock: waitMs > 0 && this.throttle.claimLockReport(keys),
+      };
+    }
+    this.throttle.begin(keys);
+    let passwordOk: boolean;
+    try {
+      passwordOk =
+        password.length <= MAX_PASSWORD_LENGTH &&
+        (await verifyPassword(password, account.passwordHash));
+    } finally {
+      this.throttle.end(keys);
+    }
+    if (!passwordOk) {
+      this.throttle.fail(keys);
+      return { outcome: 'wrong_password' };
+    }
+    // Instant relu après le calcul du mot de passe : le code est jugé au moment de la réponse.
+    const step = matchTotp(pending.secret, code, this.now());
+    if (step === undefined) {
+      this.throttle.fail(keys);
+      return { outcome: 'bad_code' };
+    }
+    this.store.setTotpSecret(accountId, sealTotpSecret(this.totpKey, accountId, pending.secret));
+    // Le code de confirmation ne pourra pas resservir à la connexion.
+    this.store.acceptTotpStep(accountId, step);
+    this.pendingTotp.delete(accountId);
+    this.throttle.reset(keys[0]!);
+    this.revokeAccount(accountId, token);
+    return { outcome: 'ok' };
   }
 
   endSession(token: string | undefined): void {
     if (token) this.sessions.delete(sha256(token));
   }
 
-  /** Ferme les sessions d'un compte, sauf celle dont le jeton est donné. */
+  /**
+   * Ferme les sessions d'un compte, sauf celle dont le jeton est donné, et ses étapes « code »
+   * en attente (un mot de passe changé ne laisse pas d'étape ouverte par l'ancien).
+   */
   revokeAccount(accountId: number, exceptToken?: string): void {
     const keep = exceptToken ? sha256(exceptToken) : undefined;
     for (const [key, session] of this.sessions) {
       if (session.accountId === accountId && key !== keep) this.sessions.delete(key);
+    }
+    for (const [key, challenge] of this.challenges) {
+      if (challenge.accountId === accountId) this.challenges.delete(key);
     }
   }
 

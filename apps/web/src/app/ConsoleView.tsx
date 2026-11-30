@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { ROLE_LABELS } from '../accounts.js';
 import { AccessDenied } from '../AccessDenied.js';
+import { TOTP_HASH } from '../routes.js';
 import type { User } from '../session.js';
 import { Alert } from '../ui/index.js';
 import type { navEntries } from './routing.js';
@@ -75,10 +76,13 @@ export function ConsoleView({
   footer,
   flash,
   passwordCurrent = false,
+  totpCurrent = false,
   children,
 }: {
   /** La page « Mot de passe » (lien du pied de barre) est ouverte. */
   passwordCurrent?: boolean;
+  /** La page « Double authentification » (lien du pied de barre) est ouverte. */
+  totpCurrent?: boolean;
   user: User;
   entries: ReturnType<typeof navEntries>;
   menuOpen: boolean;
@@ -139,9 +143,15 @@ export function ConsoleView({
                 <span className="sidebar-role">{`(${ROLE_LABELS[user.role].toLowerCase()})`}</span>
               </span>
               {!user.oidc && (
-                <a href="#/password" aria-current={passwordCurrent ? 'page' : undefined}>
-                  Mot de passe
-                </a>
+                <>
+                  <a href="#/password" aria-current={passwordCurrent ? 'page' : undefined}>
+                    Mot de passe
+                  </a>
+                  <a href={TOTP_HASH} aria-current={totpCurrent ? 'page' : undefined}>
+                    {/* Césure possible (trait d'union conditionnel) : la barre est étroite. */}
+                    {'Double authentifi­cation'}
+                  </a>
+                </>
               )}
               <button type="button" onClick={onLogout}>
                 Se déconnecter

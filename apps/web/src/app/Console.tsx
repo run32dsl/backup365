@@ -9,6 +9,7 @@ import { demoOf, type HealthState } from '../DemoBanner.js';
 import { Home } from '../Home.js';
 import { AdminProvider } from '../role.js';
 import { PasswordPage } from '../LoginPage.js';
+import { TotpPage } from '../login/TotpPage.js';
 import { MailPage } from '../MailPage.js';
 import { OneDrivePage } from '../OneDrivePage.js';
 import { parseOneDriveHash } from '../onedrive.js';
@@ -34,11 +35,14 @@ export function Console({
   onLogout,
   health = 'failed',
   flash,
+  onSessionChange,
 }: {
   user: User;
   onLogout: () => void;
   health?: HealthState;
   flash?: string;
+  /** Le compte a changé (double authentification activée) : la session est relue. */
+  onSessionChange?: () => void;
 }) {
   const demo = demoOf(health);
   const [hash, setHash] = useState(
@@ -78,6 +82,7 @@ export function Console({
       onLogout={onLogout}
       flash={flash}
       passwordCurrent={screen === 'password'}
+      totpCurrent={screen === 'totp'}
       footer={
         <ConsoleFooter
           version={typeof health === 'object' ? health?.version : undefined}
@@ -105,6 +110,7 @@ export function Console({
         {screen === 'password' && (
           <PasswordPage forced={false} onDone={() => undefined} onCancel={goHome} />
         )}
+        {screen === 'totp' && <TotpPage enabled={user.totp === true} onEnabled={onSessionChange} />}
         {screen === 'mail' && mail && <MailPage key={hash} {...mail} />}
         {screen === 'sharepoint' && (
           <SharePointPage
