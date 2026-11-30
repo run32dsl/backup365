@@ -20,14 +20,17 @@ secret.
 
 ## Événements envoyés
 
-| `event`         | Quand                                                                                                                                                |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `backup.failed` | Une sauvegarde se termine en échec ou est interrompue. Un message par plan et par passage, avec le nombre d'éléments en échec.                       |
-| `backup.late`   | Un plan passe « en retard » : aucune sauvegarde réussie depuis plus que son objectif (RPO). Un seul message, jusqu'à ce que le plan revienne à jour. |
-| `test`          | Bouton « Envoyer un essai ».                                                                                                                         |
+| `event`             | Quand                                                                                                                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backup.failed`     | Une sauvegarde se termine en échec ou est interrompue. Un message par plan et par passage, avec le nombre d'éléments en échec.                                                                                                                                                  |
+| `backup.late`       | Un plan passe « en retard » : aucune sauvegarde réussie depuis plus que son objectif (RPO). Un seul message, jusqu'à ce que le plan revienne à jour.                                                                                                                            |
+| `storage.threshold` | Le stockage des sauvegardes atteint le seuil d'alerte réglé dans Sources › Stockage (capacité renseignée). Un seul message, jusqu'à ce qu'il redescende sous le seuil. Le texte donne le pourcentage, la place occupée, la capacité, le seuil et la date estimée de saturation. |
+| `test`              | Bouton « Envoyer un essai ».                                                                                                                                                                                                                                                    |
 
-Aucun autre événement n'est envoyé pour l'instant. Quand vous activez l'envoi, les échecs et les
-retards déjà présents ne sont pas envoyés.
+Aucun autre événement n'est envoyé pour l'instant. Quand vous activez l'envoi, les échecs, les
+retards et un stockage déjà au seuil ne sont pas envoyés. Sans capacité renseignée, il n'y a pas
+de seuil : retirer puis remettre la capacité ne renvoie pas l'alerte si le stockage n'est pas
+repassé sous le seuil.
 
 ## Format du message
 
@@ -45,15 +48,15 @@ retards déjà présents ne sont pas envoyés.
 }
 ```
 
-| Champ       | Contenu                                                                                     |
-| ----------- | ------------------------------------------------------------------------------------------- |
-| `version`   | Version du format : `1`.                                                                    |
-| `event`     | Type d'événement (tableau ci-dessus).                                                       |
-| `at`        | Date de l'événement, UTC, ISO 8601.                                                         |
-| `tenant`    | Identifiant du tenant Microsoft 365 sauvegardé (`BACKUP365_TENANT_ID`), `null` s'il manque. |
-| `plan`      | Identifiant et nom du plan de protection ; `null` pour un essai.                            |
-| `workloads` | Charges du plan : `mail`, `contacts`, `calendar`, `onedrive`, `sharepoint`.                 |
-| `text`      | Phrase simple, en français, à afficher telle quelle.                                        |
+| Champ       | Contenu                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `version`   | Version du format : `1`.                                                                     |
+| `event`     | Type d'événement (tableau ci-dessus).                                                        |
+| `at`        | Date de l'événement, UTC, ISO 8601.                                                          |
+| `tenant`    | Identifiant du tenant Microsoft 365 sauvegardé (`BACKUP365_TENANT_ID`), `null` s'il manque.  |
+| `plan`      | Identifiant et nom du plan de protection ; `null` pour un essai ou le stockage.              |
+| `workloads` | Charges du plan : `mail`, `contacts`, `calendar`, `onedrive`, `sharepoint` ; vide sans plan. |
+| `text`      | Phrase simple, en français, à afficher telle quelle.                                         |
 
 Le message ne contient jamais de contenu de mail, de nom de fichier, de boîte, de compte, de site
 ni de code d'erreur. Le détail reste dans la console. Le nom du plan est envoyé tel que

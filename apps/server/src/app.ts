@@ -48,6 +48,8 @@ import type { ApiTokenService } from './api-token.js';
 import { registerApiTokenRoutes } from './api-token-routes.js';
 import { registerOverviewRoutes } from './overview-routes.js';
 import { registerStatusRoutes, type StatusOptions } from './status-routes.js';
+import type { SqliteStorageStore } from './sqlite/sqlite-storage-store.js';
+import { registerStorageRoutes } from './storage-routes.js';
 
 export interface AppOptions {
   version: string;
@@ -79,6 +81,8 @@ export interface AppOptions {
   planScheduler?: PlanScheduler;
   /** Rapports par mail (issue #278) ; absents si leur base est illisible (503). */
   reports?: ReportService;
+  /** Mesures et capacité du stockage (issue #659) ; absentes si leur base est illisible (503). */
+  storageStore?: SqliteStorageStore;
   /** Webhook de supervision (issue #655) ; absent si sa base est illisible (503). */
   webhook?: WebhookService;
   /** Jetons d'API en lecture de l'état (issue #657) ; absents si leur base est illisible (503). */
@@ -148,6 +152,7 @@ export function buildApp({
   plans,
   planScheduler,
   reports,
+  storageStore,
   webhook,
   apiTokens,
   restore,
@@ -233,6 +238,7 @@ export function buildApp({
     });
     registerConfigurationRoutes(scope, { backupConfigured, workloads: status.workloads });
     registerReportRoutes(scope, reports, audit);
+    registerStorageRoutes(scope, storageStore, plans, audit);
     registerWebhookRoutes(scope, webhook, audit);
     registerApiTokenRoutes(scope, apiTokens, audit);
     done();

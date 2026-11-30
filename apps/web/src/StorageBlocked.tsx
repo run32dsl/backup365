@@ -10,6 +10,7 @@ import type { PlanItem } from './plans.js';
 import { fetchStatus } from './status.js';
 import { OBJECT_LOCK, unlockedPlans } from './status/ObjectLock.js';
 import { CONDITIONAL_WRITES, goToStorage } from './status/StorageCheck.js';
+import { StorageFillAlert } from './storage/StorageFillAlert.js';
 import { Alert, Button } from './ui/index.js';
 
 /**
@@ -106,17 +107,20 @@ export function RunHaltedAlerts({ blocked, since }: { blocked: boolean; since: s
 }
 
 /**
- * Bandeaux de l'administrateur sous le `h1` de l'Accueil, le plus grave d'abord : un stockage
- * bloqué arrête tout, connexion rétablie ou non. La carte « Sauvegarde » ne les répète pas et
- * aucun de ses boutons n'y renvoie (#616, #622).
+ * Bandeaux sous le `h1` de l'Accueil, le plus grave d'abord : un stockage bloqué arrête tout,
+ * connexion rétablie ou non, et remplace l'alerte de remplissage (#659). La carte « Sauvegarde »
+ * ne les répète pas et aucun de ses boutons n'y renvoie (#616, #622). Un opérateur ne reçoit que
+ * l'alerte de remplissage, sans chiffre.
  */
 export function HomeAlerts({
+  admin = true,
   blocked,
   config,
   plans,
   listed,
   objectLock = null,
 }: {
+  admin?: boolean;
   blocked: boolean;
   config: ConfigurationState;
   plans: readonly PlanItem[] | 'loading' | 'error';
@@ -124,10 +128,11 @@ export function HomeAlerts({
   /** Verrouillage des sauvegardes par le stockage (#652) ; `null` : inconnu. */
   objectLock?: ObjectLock | null;
 }) {
+  if (!admin) return <StorageFillAlert admin={false} />;
   const unlocked = typeof plans === 'string' ? [] : unlockedPlans(plans, objectLock);
   return (
     <>
-      {blocked && <StorageBlocked />}
+      {blocked ? <StorageBlocked /> : <StorageFillAlert admin />}
       <ConfigurationNotice config={config} plans={plans} listed={listed} />
       {unlocked.length > 0 && <LockRequiredAlert names={unlocked} />}
     </>

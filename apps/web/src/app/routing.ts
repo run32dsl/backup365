@@ -8,6 +8,7 @@ import { WEBHOOK_HASH } from '../webhook.js';
 import { API_TOKENS_HASH } from '../apiTokens.js';
 import { COMPLIANCE_HASH } from '../compliance.js';
 import { COMPONENTS_HASH, LEGACY_STATUS_HASH, STATUS_HASH, TOTP_HASH } from '../routes.js';
+import { STORAGE_HASH } from '../storage.js';
 
 /**
  * Écran demandé par l'ancre de l'URL : `#/audit` le journal, `#/activites` les exécutions des
@@ -32,6 +33,7 @@ export function screenOf(
   | 'compliance'
   | 'plans'
   | 'status'
+  | 'storage'
   | 'password'
   | 'totp'
   | 'components'
@@ -51,6 +53,7 @@ export function screenOf(
   if (hash === API_TOKENS_HASH) return 'tokens';
   if (hash === COMPLIANCE_HASH) return 'compliance';
   if (hash === STATUS_HASH) return 'status';
+  if (hash === STORAGE_HASH) return 'storage';
   if (hash === '#/password') return 'password';
   if (hash === TOTP_HASH) return 'totp';
   if (hash === COMPONENTS_HASH) return 'components';
@@ -74,7 +77,8 @@ export function screenFor(
     screen === 'webhook' ||
     screen === 'tokens' ||
     screen === 'compliance' ||
-    screen === 'status') &&
+    screen === 'status' ||
+    screen === 'storage') &&
     !admin
     ? 'forbidden'
     : screen;
@@ -104,7 +108,7 @@ export function navEntries(screen: ReturnType<typeof screenFor>, admin: boolean)
       href: '#/plans',
       label: 'Sources',
       icon: '▤',
-      current: screen === 'plans' || screen === 'status',
+      current: screen === 'plans' || screen === 'status' || screen === 'storage',
     },
     {
       href: '#/search',

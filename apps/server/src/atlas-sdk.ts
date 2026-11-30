@@ -6,6 +6,7 @@ import { AtlasSdkMailContentReader, type AtlasMessageReader } from './atlas-mail
 import { AtlasSdkSnapshotMailReader, type AtlasManifestReader } from './atlas-mail-index.js';
 import type { StorageConfig } from './config.js';
 import { StorageCheck, type AtlasStorageChecker } from './storage-check.js';
+import type { AtlasStorageMeter } from './storage-meter.js';
 
 /**
  * Valeurs factices pour `clientId` et `clientSecret` : le SDK les exige non vides, mais le mode
@@ -23,6 +24,8 @@ export interface AtlasHandle extends AtlasSdkReader {
   sharepoint: AtlasSdkReader['sharepoint'] & AtlasSiteReader['sharepoint'];
   /** Sonde du stockage (SDK 7.2.0, S3 seulement) ; facultative pour les faux. */
   checkStorage?: AtlasStorageChecker['checkStorage'];
+  /** Recensement du stockage, lu aussi pour la mesure quotidienne (issue #659). */
+  getStorageUsage: AtlasStorageMeter['getStorageUsage'];
   dispose(): Promise<void>;
 }
 
@@ -59,6 +62,8 @@ export function createAtlasCatalog(
   site: AtlasSdkSiteBrowser;
   /** Absente si l'instance n'a pas `checkStorage`. */
   storageCheck?: StorageCheck;
+  /** Recensement du stockage pour la mesure quotidienne (issue #659). */
+  meter: AtlasStorageMeter;
   dispose: () => Promise<void>;
 } {
   const atlas = factory(toAtlasConfig(storage));
@@ -70,6 +75,7 @@ export function createAtlasCatalog(
     site: new AtlasSdkSiteBrowser(atlas),
     content: new AtlasSdkMailContentReader(atlas),
     reader: new AtlasSdkSnapshotMailReader(atlas),
+    meter: { getStorageUsage: (options) => atlas.getStorageUsage(options) },
     dispose: () => atlas.dispose(),
   };
 }

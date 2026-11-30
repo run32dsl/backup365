@@ -1,0 +1,114 @@
+import { percentText, signedBytesText, storageBytesText, storageDayText } from '@backup365/core';
+import { SERVICE_LABELS, STORAGE_LABELS, type StorageView } from '../storage.js';
+import { DataTable, type Column } from '../ui/index.js';
+
+interface Row {
+  key: string;
+  label: string;
+  bytes: number;
+  change30: number | null;
+  total?: boolean;
+}
+
+const sum = (rows: readonly Row[]) => ({
+  bytes: rows.reduce((a, r) => a + r.bytes, 0),
+  change30: rows.every((r) => r.change30 !== null)
+    ? rows.reduce((a, r) => a + (r.change30 ?? 0), 0)
+    : null,
+});
+
+function columns(first: string): Column<Row>[] {
+  return [
+    {
+      key: 'label',
+      header: first,
+      rowHeader: true,
+      className: 'card-title',
+      cell: (r) => (r.total ? <strong>{r.label}</strong> : r.label),
+    },
+    {
+      key: 'bytes',
+      header: 'Volume',
+      className: 'num nowrap',
+      cell: (r) => storageBytesText(r.bytes),
+    },
+    {
+      key: 'change',
+      header: 'Sur 30 jours',
+      className: 'num nowrap',
+      cell: (r) => (r.change30 === null ? '—' : signedBytesText(r.change30)),
+    },
+  ];
+}
+
+function BreakdownTable({ title, first, rows }: { title: string; first: string; rows: Row[] }) {
+  const all = [...rows, { key: 'total', label: STORAGE_LABELS.total, total: true, ...sum(rows) }];
+  return (
+    <section className="storage-table">
+      <h2>{title}</h2>
+      <DataTable
+        caption={title}
+        hideCaption
+        columns={columns(first)}
+        rows={all}
+        rowKey={(r) => r.key}
+      />
+    </section>
+  );
+}
+
+/** « Par service » et « Par plan de protection », côte à côte si la place suffit. */
+export function StorageTables({ view }: { view: StorageView }) {
+  const services: Row[] = view.services.map((s) => ({
+    key: s.service,
+    label: SERVICE_LABELS[s.service],
+    bytes: s.bytes,
+    change30: s.change30,
+  }));
+  const plans: Row[] = view.plans.map((p) => ({
+    key: p.planId ?? 'other',
+    label: p.name ?? STORAGE_LABELS.other,
+    bytes: p.bytes,
+    change30: p.change30,
+  }));
+  return (
+    <div className="storage-tables">
+      <BreakdownTable title={STORAGE_LABELS.byService} first="Service" rows={services} />
+      <BreakdownTable title={STORAGE_LABELS.byPlan} first="Plan" rows={plans} />
+    </div>
+  );
+}
+
+/** « Voir les mesures en tableau » : toutes les valeurs du graphique, de la plus récente à la plus ancienne. */
+export function MeasuresTable({
+  points,
+  capacity,
+}: {
+  points: readonly { day: string; totalBytes: number }[];
+  capacity: number | null;
+}) {
+  const rows = [...points].reverse();
+  const cols: Column<(typeof rows)[number]>[] = [
+    { key: 'day', header: 'Date', rowHeader: true, cell: (p) => storageDayText(p.day) },
+    {
+      key: 'used',
+      header: 'Place occupée',
+      className: 'num nowrap',
+      cell: (p) => storageBytesText(p.totalBytes),
+    },
+  ];
+  if (capacity !== null) {
+    cols.push({
+      key: 'share',
+      header: 'Part de la capacité',
+      className: 'num nowrap',
+      cell: (p) => percentText((p.totalBytes / capacity) * 100),
+    });
+  }
+  return (
+    <details className="storage-measures">
+      <summary>{STORAGE_LABELS.seeTable}</summary>
+      <DataTable caption="Mesures quotidiennes" columns={cols} rows={rows} rowKey={(p) => p.day} />
+    </details>
+  );
+}

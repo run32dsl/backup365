@@ -1,4 +1,4 @@
-import type { ReportCounts, StatusRow } from '@backup365/core';
+import type { ReportCounts, StatusRow, StorageForecast } from '@backup365/core';
 import { MailSendError, type Mailer, type MailerStatus } from './graph-mailer.js';
 import {
   alertMessage,
@@ -67,6 +67,8 @@ export interface ReportServiceOptions {
    * Plans de protection et État des sources.
    */
   rows?: () => Promise<StatusRow[] | undefined>;
+  /** Occupation du stockage (issue #659) ; absente ou `null` : le rapport n'en dit rien. */
+  storage?: () => StorageForecast | null;
   now?: () => Date;
   tickMs?: number;
 }
@@ -106,6 +108,15 @@ export class ReportService {
 
   planCount(): number {
     return this.options.plans.list().length;
+  }
+
+  /** Occupation du stockage ; une base illisible ne fait pas échouer le rapport. */
+  private storage(): StorageForecast | null {
+    try {
+      return this.options.storage?.() ?? null;
+    } catch {
+      return null;
+    }
   }
 
   save(settings: ReportSettings): void {
@@ -185,7 +196,7 @@ export class ReportService {
     return this.send('test', {
       to,
       subject: 'backup365 : essai de rapport par mail',
-      text: reportText(await this.summary(frequency, now), now, frequency),
+      text: reportText(await this.summary(frequency, now), now, frequency, this.storage()),
     });
   }
 
@@ -213,7 +224,12 @@ export class ReportService {
         (await this.deliver('report', {
           to,
           subject: reportSubject(settings.frequency),
-          text: reportText(await this.summary(settings.frequency, now), now, settings.frequency),
+          text: reportText(
+            await this.summary(settings.frequency, now),
+            now,
+            settings.frequency,
+            this.storage(),
+          ),
         }));
       if (!sent) return;
       store.markReport(now.toISOString());
