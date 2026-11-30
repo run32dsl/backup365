@@ -25,6 +25,8 @@ export interface PlanItem {
   rtoHours?: number | null;
   retentionDays: number;
   gdprJustification?: string;
+  /** Le plan exige des sauvegardes verrouillées (#652) ; envoyé à l'administrateur seulement. */
+  requireLock?: boolean;
   createdAt: string;
   compliance: {
     state: ComplianceState;

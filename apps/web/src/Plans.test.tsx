@@ -106,6 +106,7 @@ describe('plan form', () => {
       rtoHours: 24,
       retentionDays: 365,
       gdprJustification: 'Obligation légale',
+      requireLock: false,
     });
   });
 
@@ -185,6 +186,7 @@ describe('plan form', () => {
       ['Remise en service souhaitée', '24\u00a0heures au plus'],
       ['Durée de conservation', '1\u00a0an, non appliquée pour l’instant'],
       ['Justification de cette durée', 'Obligation légale'],
+      ['Protection contre l’effacement', 'Non exigée'],
     ]);
   });
 
@@ -804,7 +806,7 @@ describe('PlanWizard', () => {
       .slice(3);
     expect(recapLabels).toEqual(Object.values(OBJECTIVE_LABELS));
     const legends = [...html.matchAll(/<legend>([^<]*)<\/legend>/g)].map((m) => m[1]);
-    expect(legends).toEqual(recapLabels.slice(0, 2));
+    expect(legends).toEqual([...recapLabels.slice(0, 2), OBJECTIVE_LABELS.lock]);
     expect(html).toContain('Justification de cette durée (obligatoire)');
     const labels = [...html.matchAll(/<(?:label|legend)[^>]*>([^<]*)</g)].map((m) => m[1]);
     for (const label of labels) expect(label).not.toMatch(/\*\s*$/);

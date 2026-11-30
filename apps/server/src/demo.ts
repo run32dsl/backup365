@@ -391,7 +391,9 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
         complete: true,
         byOwner: DEMO_SITES.map((s) => ({ workload: 'sharepoint', ownerId: s.id })),
       }),
-    checkStorage: () => Promise.resolve({ conditionalWrites: { support: 'supported' } }),
+    // Bucket créé par Atlas : Object Lock activé, sans durée par défaut, donc rien de verrouillé (#652).
+    checkStorage: () =>
+      Promise.resolve({ conditionalWrites: { support: 'supported' }, objectLockEnabled: true }),
     dispose: () => Promise.resolve(),
   };
 }
@@ -625,6 +627,8 @@ function seedDemoPlans(plans: SqlitePlanStore, now: number): void {
     selection: [second!.id],
     rpoHours: 24,
     retentionDays: 365,
+    // Le stockage de démonstration ne verrouille rien : l'accueil l'avertit (#652).
+    requireLock: true,
   });
   // Historique des nuits précédentes (page « Activités ») : réussites avec volume, un échec et une
   // interruption. Antérieures au créneau courant, elles ne changent ni l'état des plans ni l'accueil.

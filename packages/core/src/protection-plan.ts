@@ -30,6 +30,12 @@ export interface ProtectionPlanInput {
   retentionDays: number;
   /** Finalité et base légale de la conservation (RGPD) : obligatoire. */
   gdprJustification: string;
+  /**
+   * Le plan exige que le stockage verrouille ses sauvegardes contre l'effacement (issue #652).
+   * Sans verrouillage, la sauvegarde part quand même, avec un avertissement sur l'accueil.
+   * Absent : `false`.
+   */
+  requireLock?: boolean;
 }
 
 export type PlanParseResult =
@@ -117,6 +123,11 @@ export function parseProtectionPlanInput(raw: unknown): PlanParseResult {
     );
   }
 
+  const requireLock = raw.requireLock ?? false;
+  if (typeof requireLock !== 'boolean') {
+    errors.push('L’exigence de verrouillage vaut vrai ou faux.');
+  }
+
   if (errors.length > 0) return { ok: false, errors };
   return {
     ok: true,
@@ -129,6 +140,7 @@ export function parseProtectionPlanInput(raw: unknown): PlanParseResult {
       rtoHours: rto as number | null,
       retentionDays: raw.retentionDays as number,
       gdprJustification: justification,
+      requireLock: requireLock as boolean,
     },
   };
 }

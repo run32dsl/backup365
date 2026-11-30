@@ -1,7 +1,8 @@
-import type { StatusReport } from '@backup365/core';
+import type { ObjectLock, StatusReport } from '@backup365/core';
 import { useEffect, useRef } from 'react';
 import { STATUS_HASH } from '../routes.js';
 import { Alert, StatusPill } from '../ui/index.js';
+import { ObjectLockSection } from './ObjectLock.js';
 
 /**
  * Textes de la section « Stockage », en mots du produit : ce que le résultat de la vérification
@@ -61,13 +62,20 @@ export function revealStorage(title: Reachable | null): boolean {
  */
 export function StorageCheck({ report }: { report: StatusReport }) {
   if (!report.storage) return null;
-  return <StorageSection state={report.storage.conditionalWrites} />;
+  return (
+    <StorageSection
+      state={report.storage.conditionalWrites}
+      lock={report.storage.objectLock ?? null}
+    />
+  );
 }
 
 function StorageSection({
   state,
+  lock,
 }: {
   state: NonNullable<StatusReport['storage']>['conditionalWrites'];
+  lock: ObjectLock | null;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -96,6 +104,7 @@ function StorageSection({
           {CONDITIONAL_WRITES.unknown}
         </p>
       )}
+      <ObjectLockSection lock={lock} />
     </section>
   );
 }

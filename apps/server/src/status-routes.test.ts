@@ -326,22 +326,29 @@ describe('GET /api/status', () => {
 
     it('tells an administrator whether the storage honours them, probing once', async () => {
       const ok = await get('supported');
-      expect(ok.body['storage']).toEqual({ conditionalWrites: 'supported' });
+      expect(ok.body['storage']).toEqual({ conditionalWrites: 'supported', objectLock: null });
       expect(ok.probes).toBe(1);
-      expect((await get('ignored')).body['storage']).toEqual({ conditionalWrites: 'ignored' });
+      expect((await get('ignored')).body['storage']).toEqual({
+        conditionalWrites: 'ignored',
+        objectLock: null,
+      });
       expect((await get('not_probed')).body['storage']).toEqual({
         conditionalWrites: 'not_probed',
+        objectLock: null,
       });
     });
 
     it('never passes on the SDK detail, and answers null when the check fails', async () => {
       expect(JSON.stringify((await get('ignored')).body)).not.toContain('tenant-x');
       const failed = await get(new Error('https://s3.example.test/tenant-x denied'));
-      expect(failed.body['storage']).toEqual({ conditionalWrites: null });
+      expect(failed.body['storage']).toEqual({ conditionalWrites: null, objectLock: null });
       expect(JSON.stringify(failed.body)).not.toContain('tenant-x');
       // Un échec est gardé quelques minutes : la page suivante ne refait pas la vérification.
       expect(failed.probes).toBe(1);
-      expect((await get('something-new')).body['storage']).toEqual({ conditionalWrites: null });
+      expect((await get('something-new')).body['storage']).toEqual({
+        conditionalWrites: null,
+        objectLock: null,
+      });
     });
 
     it('tells a non-administrator only that restores are suspended (#614)', async () => {
@@ -352,6 +359,31 @@ describe('GET /api/status', () => {
       expect(probes).toBe(1);
       expect((await get('supported', 'operator')).body['restoreSuspended']).toBe(false);
       expect((await get(new Error('down'), 'operator')).body['restoreSuspended']).toBe(false);
+    });
+
+    it('tells an administrator only whether the backups are locked, and for how long (#652)', async () => {
+      const storage = new StorageCheck({
+        checkStorage: () =>
+          Promise.resolve({
+            conditionalWrites: { support: 'supported' },
+            objectLockEnabled: true,
+            defaultRetention: { mode: 'COMPLIANCE', days: 30 },
+          }),
+      });
+      const body = async (role: Role) =>
+        (
+          await buildTestApp({
+            version: '1',
+            catalog,
+            role,
+            status: { maxAgeHours: 26, workloads: ['mail'], storage },
+          }).inject({ method: 'GET', url: '/api/status' })
+        ).json<Record<string, unknown>>();
+      expect((await body('admin'))['storage']).toEqual({
+        conditionalWrites: 'supported',
+        objectLock: { state: 'active', days: 30, mode: 'compliance' },
+      });
+      expect(JSON.stringify(await body('operator'))).not.toContain('objectLock');
     });
   });
 

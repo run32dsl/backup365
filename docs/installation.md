@@ -64,8 +64,8 @@ Avec MinIO : l'image est épinglée par digest dans `compose.yaml` (MinIO de Cha
 que celle des tests de bout en bout d'Atlas). Mettre `BACKUP365_S3_ENDPOINT=http://minio:9000`.
 **Ne pas créer le bucket à la main** : Atlas crée `atlas-<tenant>` à la première sauvegarde,
 avec Object Lock et versioning (un bucket créé par `mc mb` sans `--with-lock` ne peut plus être
-rendu immuable). MinIO exige 3 caractères au moins pour l'identifiant et 8 pour le mot de
-passe ; les deux premiers secrets sont alors l'identifiant et le mot de passe racine de MinIO.
+rendu immuable). La durée de verrouillage reste à régler : voir « Sauvegardes inaltérables ».
+MinIO exige 3 caractères au moins pour l'identifiant et 8 pour le mot de passe ; les deux premiers secrets sont alors l'identifiant et le mot de passe racine de MinIO.
 
 ## Variables d'environnement
 
@@ -356,6 +356,62 @@ test, puis se connecte par `POST /api/auth/login` (`{"username","password"}` →
 `b365_session` et `{"csrfToken","user"}`) et joint `x-csrf-token` à ses requêtes `POST`, `PUT`
 et `DELETE`. Il n'existe aucune variable d'environnement ni route HTTP ouverte pour créer un
 compte de test.
+
+## Sauvegardes inaltérables
+
+Un rançongiciel, ou une personne qui obtient les identifiants du stockage, peut effacer toutes
+les sauvegardes. Le verrouillage des objets du stockage S3 (Object Lock) l'en empêche : chaque
+objet écrit reste ni effaçable ni modifiable pendant une durée fixée. La page « État des sources »
+(administrateurs, section « Stockage », « Protection contre l'effacement ») dit si le stockage
+verrouille les sauvegardes et pour combien de temps. Elle revérifie au plus tard une heure après
+un changement ; redémarrer la console force la vérification.
+
+**Deux réglages sont nécessaires** : le bucket doit avoir le verrouillage (à activer à sa création
+chez la plupart des fournisseurs) et porter une **durée par défaut**. Atlas crée `atlas-<tenant>` avec le
+verrouillage, mais sans durée : la console affiche alors « aucune durée n'est réglée » et rien
+n'est verrouillé. Elle ne demande aucune durée par sauvegarde (ADR 0025).
+
+- **Mode** : `COMPLIANCE`, personne ne peut lever le verrou avant la fin, pas même le compte
+  racine du stockage ; `GOVERNANCE`, un compte qui a le droit `s3:BypassGovernanceRetention`
+  peut encore effacer. Contre un rançongiciel, préférer `COMPLIANCE`.
+- **Durée** : au moins l'écart entre deux contrôles des sauvegardes (30 jours est un point de
+  départ courant). Chaque version d'objet, y compris les petits fichiers techniques d'Atlas, est
+  gardée toute la durée : le volume facturé grossit d'autant. Une durée en `COMPLIANCE` ne se
+  raccourcit pas.
+
+MinIO (profil `minio` de `compose.yaml`) : après la première sauvegarde, régler la durée du bucket
+créé par Atlas ; pour un bucket créé à l'avance, utiliser `mc mb --with-lock`. MinIO ne publie
+aucun port : lancer le client `mc` dans un conteneur temporaire sur le réseau de Compose (nom
+donné par `docker network ls`, `<dossier>_default` par défaut). Les identifiants passent par la
+variable `MC_HOST_local`, visible des autres utilisateurs de la machine le temps de la commande.
+
+```sh
+mc() { docker run --rm --network backup365_default \
+  -e MC_HOST_local="http://$(cat secrets/s3_access_key_id):$(cat secrets/s3_secret_access_key)@minio:9000" \
+  minio/mc "$@"; }
+mc mb --with-lock local/atlas-<tenant>            # seulement si le bucket n'existe pas encore
+mc retention set --default COMPLIANCE 30d local/atlas-<tenant>
+mc retention info --default local/atlas-<tenant>  # vérification
+```
+
+Amazon S3 et fournisseurs compatibles qui proposent le verrouillage (Scaleway, OVHcloud, Wasabi,
+Backblaze B2, etc.) : activer « Object Lock » à la création du bucket dans leur console, ou par
+l'API S3 (ajouter `--endpoint-url https://<point d'accès>` hors d'Amazon ; mettre la région du
+bucket dans `LocationConstraint`, et retirer cette option pour `us-east-1`) :
+
+```sh
+aws s3api create-bucket --bucket atlas-<tenant> --object-lock-enabled-for-bucket \
+  --create-bucket-configuration LocationConstraint=eu-west-3
+aws s3api put-object-lock-configuration --bucket atlas-<tenant> --object-lock-configuration \
+  '{"ObjectLockEnabled":"Enabled","Rule":{"DefaultRetention":{"Mode":"COMPLIANCE","Days":30}}}'
+```
+
+Amazon S3 accepte d'activer le verrouillage sur un bucket existant versionné
+(`put-object-lock-configuration` seule) ; MinIO et la plupart des autres fournisseurs le refusent :
+il faut alors un nouveau bucket, avec verrouillage, et une nouvelle première sauvegarde. Un plan peut **exiger** le verrouillage
+(case « Exiger des sauvegardes verrouillées » de l'étape Objectifs) : si le stockage ne verrouille
+pas, la sauvegarde part quand même et l'accueil des administrateurs affiche « Sauvegardes sans
+protection contre l'effacement » avec le nom du plan.
 
 ## Sauvegarde de la base SQLite
 

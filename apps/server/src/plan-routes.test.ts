@@ -384,6 +384,18 @@ describe('API des plans', () => {
     expect(entries[1]?.reason).toContain('dataTypes');
   });
 
+  it('stores whether the plan requires locked backups and audits the change (#652)', async () => {
+    const { app, audit } = setup();
+    const created = await send(app, 'POST', '/api/plans', valid);
+    const { id, requireLock } = created.json<{ id: string; requireLock: boolean }>();
+    expect(requireLock).toBe(false);
+    const replaced = await send(app, 'PUT', `/api/plans/${id}`, { ...valid, requireLock: true });
+    expect(replaced.json<{ requireLock: boolean }>().requireLock).toBe(true);
+    const list = await send(app, 'GET', '/api/plans');
+    expect(list.json<{ items: { requireLock: boolean }[] }>().items[0]?.requireLock).toBe(true);
+    expect((await log(audit))[1]?.reason).toBe('changed:requireLock');
+  });
+
   it('refuses an empty or unknown dataTypes list (400)', async () => {
     const { app } = setup();
     for (const dataTypes of [[], ['teams']]) {

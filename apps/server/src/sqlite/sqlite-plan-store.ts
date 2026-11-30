@@ -107,6 +107,7 @@ interface Row {
   rto_hours: number | null;
   retention_days: number;
   gdpr_justification: string;
+  require_lock: number;
   created_at: string;
 }
 
@@ -141,6 +142,7 @@ export class SqlitePlanStore {
       rtoHours: row.rto_hours,
       retentionDays: row.retention_days,
       gdprJustification: row.gdpr_justification,
+      requireLock: row.require_lock === 1,
       createdAt: row.created_at,
     };
   }
@@ -164,8 +166,8 @@ export class SqlitePlanStore {
     this.write(() => {
       this.db
         .prepare(
-          `INSERT INTO plans (id, name, scope, data_types, rpo_hours, rto_hours, retention_days, gdpr_justification, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO plans (id, name, scope, data_types, rpo_hours, rto_hours, retention_days, gdpr_justification, require_lock, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -176,6 +178,7 @@ export class SqlitePlanStore {
           input.rtoHours,
           input.retentionDays,
           input.gdprJustification,
+          input.requireLock === true ? 1 : 0,
           new Date().toISOString(),
         );
       this.setSelection(id, input.selection);
@@ -189,7 +192,7 @@ export class SqlitePlanStore {
       const result = this.db
         .prepare(
           `UPDATE plans SET name = ?, scope = ?, data_types = ?, rpo_hours = ?, rto_hours = ?,
-             retention_days = ?, gdpr_justification = ? WHERE id = ?`,
+             retention_days = ?, gdpr_justification = ?, require_lock = ? WHERE id = ?`,
         )
         .run(
           input.name,
@@ -199,6 +202,7 @@ export class SqlitePlanStore {
           input.rtoHours,
           input.retentionDays,
           input.gdprJustification,
+          input.requireLock === true ? 1 : 0,
           id,
         );
       if (result.changes === 0) return false;

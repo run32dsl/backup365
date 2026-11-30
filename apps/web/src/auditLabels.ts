@@ -63,6 +63,7 @@ const FIELD_LABELS: Record<string, string> = {
   rtoHours: 'délai de reprise',
   retentionDays: 'rétention',
   gdprJustification: 'justification RGPD',
+  requireLock: 'verrouillage exigé',
 };
 
 const SCOPE_LABELS: Record<string, string> = {

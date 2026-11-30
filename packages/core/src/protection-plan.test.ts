@@ -107,6 +107,13 @@ describe('parseProtectionPlanInput', () => {
     expect(parseProtectionPlanInput('plan').ok).toBe(false);
     expect(parseProtectionPlanInput(null).ok).toBe(false);
   });
+  it('does not require the lock unless asked, and accepts only a boolean (#652)', () => {
+    expect(parseProtectionPlanInput(valid)).toMatchObject({ plan: { requireLock: false } });
+    expect(parseProtectionPlanInput({ ...valid, requireLock: true })).toMatchObject({
+      plan: { requireLock: true },
+    });
+    expect(parseProtectionPlanInput({ ...valid, requireLock: 'yes' }).ok).toBe(false);
+  });
   it('never echoes the received values in its messages', () => {
     const result = parseProtectionPlanInput({ ...valid, name: '', rpoHours: 'secret-xyz' });
     expect(JSON.stringify(result)).not.toContain('secret-xyz');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { StorageCheck } from './storage-check.js';
+import { StorageCheck, objectLockOf } from './storage-check.js';
 
 describe('StorageCheck (issue #567)', () => {
   it('keeps a result for its lifetime, then probes again', async () => {
@@ -78,5 +78,67 @@ describe('StorageCheck (issue #567)', () => {
     now = 500;
     expect(await check.conditionalWrites()).toBeNull();
     expect(probes).toBe(2);
+  });
+});
+
+describe('Object Lock of the storage (issue #652)', () => {
+  const supported = { support: 'supported' };
+
+  it('reads an active lock, its length in days and its mode', () => {
+    expect(
+      objectLockOf(
+        {
+          conditionalWrites: supported,
+          objectLockEnabled: true,
+          defaultRetention: { mode: 'GOVERNANCE', days: 30 },
+        },
+        'supported',
+      ),
+    ).toEqual({ state: 'active', days: 30, mode: 'governance' });
+    expect(
+      objectLockOf(
+        {
+          conditionalWrites: supported,
+          objectLockEnabled: true,
+          defaultRetention: { mode: 'COMPLIANCE', years: 1 },
+        },
+        'supported',
+      ),
+    ).toEqual({ state: 'active', days: 365, mode: 'compliance' });
+  });
+
+  it('tells a lock without a default retention from a bucket without Object Lock', () => {
+    expect(
+      objectLockOf({ conditionalWrites: supported, objectLockEnabled: true }, 'supported'),
+    ).toEqual({ state: 'no_retention' });
+    expect(
+      objectLockOf({ conditionalWrites: supported, objectLockEnabled: false }, 'supported'),
+    ).toEqual({ state: 'off' });
+  });
+
+  it('does not know before the bucket exists, nor with an SDK that does not say', () => {
+    // Bucket absent : le SDK répond `objectLockEnabled: false` et la sonde `not_probed`.
+    expect(
+      objectLockOf(
+        { conditionalWrites: { support: 'not_probed' }, objectLockEnabled: false },
+        'not_probed',
+      ),
+    ).toBeNull();
+    expect(objectLockOf({ conditionalWrites: supported }, 'supported')).toBeNull();
+  });
+
+  it('keeps both answers of one probe', async () => {
+    const check = new StorageCheck({
+      checkStorage: () =>
+        Promise.resolve({
+          conditionalWrites: supported,
+          objectLockEnabled: true,
+          defaultRetention: { mode: 'COMPLIANCE', days: 14 },
+        }),
+    });
+    expect(await check.state()).toEqual({
+      conditionalWrites: 'supported',
+      objectLock: { state: 'active', days: 14, mode: 'compliance' },
+    });
   });
 });

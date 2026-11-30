@@ -26,6 +26,7 @@ export interface PlanForm {
   rtoHours: number;
   retentionDays: number;
   justification: string;
+  requireLock: boolean;
 }
 
 /** Valeurs par défaut sûres : tout protégé sauf contacts et agenda (à cocher), 12 h, 24 h, 1 an. */
@@ -39,6 +40,7 @@ export function emptyForm(): PlanForm {
     rtoHours: 24,
     retentionDays: 365,
     justification: '',
+    requireLock: false,
   };
 }
 
@@ -52,6 +54,7 @@ export function formFromPlan(plan: PlanItem): PlanForm {
     rtoHours: plan.rtoHours ?? 24,
     retentionDays: plan.retentionDays,
     justification: plan.gdprJustification ?? '',
+    requireLock: plan.requireLock ?? false,
   };
 }
 
@@ -66,6 +69,7 @@ export function payloadOf(form: PlanForm) {
     rtoHours: form.rtoHours,
     retentionDays: form.retentionDays,
     gdprJustification: form.justification.trim(),
+    requireLock: form.requireLock,
   };
 }
 
@@ -114,6 +118,7 @@ export const OBJECTIVE_LABELS = {
   rto: 'Remise en service souhaitée',
   retention: 'Durée de conservation',
   justification: 'Justification de cette durée',
+  lock: 'Protection contre l’effacement',
 } as const;
 
 /** Lignes du récapitulatif (dernière étape de création) : libellé et valeur. */
@@ -133,6 +138,7 @@ export function recapRows(form: PlanForm, names: readonly Mailbox[] = []): [stri
       `${retentionLabel(form.retentionDays)}, non appliquée pour l’instant`,
     ],
     [OBJECTIVE_LABELS.justification, form.justification],
+    [OBJECTIVE_LABELS.lock, form.requireLock ? 'Exigée' : 'Non exigée'],
   ];
 }
 
@@ -200,3 +206,8 @@ export const RETENTION_NOT_ENFORCED =
 
 export const retentionHelp = (days: number): string =>
   `Objectif : ne pas garder les sauvegardes plus de ${retentionLabel(days)}. ${RETENTION_NOT_ENFORCED} La liste des plans montre ce qui dépasse cette durée.`;
+
+/** Case « Protection contre l'effacement » de l'étape Objectifs (#652). */
+export const REQUIRE_LOCK_LABEL = 'Exiger des sauvegardes verrouillées';
+export const REQUIRE_LOCK_HELP =
+  'Une sauvegarde verrouillée ne peut pas être effacée, même par un rançongiciel. Si le stockage ne la verrouille pas, elle est quand même faite et l’accueil vous en avertit.';

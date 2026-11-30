@@ -1,4 +1,4 @@
-import type { StatusReport } from '@backup365/core';
+import type { ObjectLock, StatusReport } from '@backup365/core';
 import { useEffect, useState } from 'react';
 import type { RunEvent } from './activities/runs.js';
 import {
@@ -8,7 +8,8 @@ import {
 } from './ConfigurationBlock.js';
 import type { PlanItem } from './plans.js';
 import { fetchStatus } from './status.js';
-import { CONDITIONAL_WRITES } from './status/StorageCheck.js';
+import { OBJECT_LOCK, unlockedPlans } from './status/ObjectLock.js';
+import { CONDITIONAL_WRITES, goToStorage } from './status/StorageCheck.js';
 import { Alert, Button } from './ui/index.js';
 
 /**
@@ -114,17 +115,42 @@ export function HomeAlerts({
   config,
   plans,
   listed,
+  objectLock = null,
 }: {
   blocked: boolean;
   config: ConfigurationState;
   plans: readonly PlanItem[] | 'loading' | 'error';
   listed: readonly RunEvent[];
+  /** Verrouillage des sauvegardes par le stockage (#652) ; `null` : inconnu. */
+  objectLock?: ObjectLock | null;
 }) {
+  const unlocked = typeof plans === 'string' ? [] : unlockedPlans(plans, objectLock);
   return (
     <>
       {blocked && <StorageBlocked />}
       <ConfigurationNotice config={config} plans={plans} listed={listed} />
+      {unlocked.length > 0 && <LockRequiredAlert names={unlocked} />}
     </>
+  );
+}
+
+/**
+ * Avertissement de l'Accueil (#652) : un plan exige des sauvegardes verrouillées, le stockage ne
+ * les verrouille pas. La sauvegarde part quand même ; « Voir le stockage » ouvre l'explication.
+ */
+export function LockRequiredAlert({ names }: { names: readonly string[] }) {
+  return (
+    <Alert
+      tone="warning"
+      title={OBJECT_LOCK.requiredTitle}
+      action={
+        <Button variant="secondary" onClick={() => goToStorage()}>
+          Voir le stockage
+        </Button>
+      }
+    >
+      {OBJECT_LOCK.required(names)}
+    </Alert>
   );
 }
 

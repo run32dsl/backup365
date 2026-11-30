@@ -197,6 +197,13 @@ export const PLAN_MIGRATIONS: readonly Migration[] = [
       ALTER TABLE plan_runs ADD COLUMN warning_count INTEGER CHECK (warning_count IS NULL OR warning_count >= 0);
     `,
   },
+  {
+    version: 8,
+    name: 'plan-require-lock',
+    // Le plan exige un stockage qui verrouille les sauvegardes (issue #652) ; les plans existants
+    // ne l'exigent pas.
+    sql: `ALTER TABLE plans ADD COLUMN require_lock INTEGER NOT NULL DEFAULT 0 CHECK (require_lock IN (0, 1));`,
+  },
 ];
 
 /** Applique les migrations manquantes, chacune dans une transaction. */
