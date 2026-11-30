@@ -4,12 +4,15 @@ import { parseMailHash, parseSearchHash } from '../mail.js';
 import { parsePlansHash } from '../plans.js';
 import { RUNS_HASH, parseRunsHash } from '../activities/runs.js';
 import { REPORTS_HASH } from '../reports.js';
+import { WEBHOOK_HASH } from '../webhook.js';
 import { COMPLIANCE_HASH } from '../compliance.js';
 import { COMPONENTS_HASH, LEGACY_STATUS_HASH, STATUS_HASH, TOTP_HASH } from '../routes.js';
 
 /**
  * Écran demandé par l'ancre de l'URL : `#/audit` le journal, `#/activites` les exécutions des
- * plans, `#/search` la recherche, `#/comptes` les comptes, `#/rapports` les rapports par mail, `#/conformite` le dossier de conformité, `#/password` le changement de mot de
+ * plans, `#/search` la recherche, `#/comptes` les comptes, `#/rapports` les rapports par mail,
+ * `#/supervision` le webhook de supervision, `#/conformite` le dossier de conformité,
+ * `#/password` le changement de mot de
  * passe, `#/double-authentification` celle du compte connecté, `#/mail/<boîte>/<message>` la fiche d'un mail, `#/onedrive/<compte>/<chemin>` la
  * restauration OneDrive, `#/sharepoint/<site>/<granularité>` la restauration SharePoint, tout le
  * reste l'accueil.
@@ -22,6 +25,7 @@ export function screenOf(
   | 'search'
   | 'accounts'
   | 'reports'
+  | 'webhook'
   | 'compliance'
   | 'plans'
   | 'status'
@@ -40,6 +44,7 @@ export function screenOf(
   if (hash === '#/search' || parseSearchHash(hash) !== null) return 'search';
   if (hash === '#/comptes') return 'accounts';
   if (hash === REPORTS_HASH) return 'reports';
+  if (hash === WEBHOOK_HASH) return 'webhook';
   if (hash === COMPLIANCE_HASH) return 'compliance';
   if (hash === STATUS_HASH) return 'status';
   if (hash === '#/password') return 'password';
@@ -62,6 +67,7 @@ export function screenFor(
   if (screen === 'components') return demo === null ? 'pending' : demo ? screen : 'unavailable';
   return (screen === 'accounts' ||
     screen === 'reports' ||
+    screen === 'webhook' ||
     screen === 'compliance' ||
     screen === 'status') &&
     !admin
@@ -120,6 +126,7 @@ export function navEntries(screen: ReturnType<typeof screenFor>, admin: boolean)
       current:
         screen === 'accounts' ||
         screen === 'reports' ||
+        screen === 'webhook' ||
         screen === 'compliance' ||
         screen === 'forbidden',
     });
