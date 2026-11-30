@@ -75,6 +75,16 @@ async function toOtherAccountConfirmation(page, account) {
   await dialog.getByText('Étape 3 sur 3').waitFor();
 }
 
+/** Libellé du champ de code de la double authentification (connexion et activation). */
+const TOTP_CODE_LABEL = 'Code à 6 chiffres de votre application d’authentification';
+
+/** Début d'activation simulé : clé fictive fixe, rien n'est enregistré côté serveur. */
+async function mockTotpSetup(page) {
+  await page.route('**/api/auth/totp/setup', (route) =>
+    route.fulfill({ status: 200, json: { secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' } }),
+  );
+}
+
 /** Saisit un motif et confirme la restauration. */
 async function confirmRestore(page) {
   const dialog = page.getByRole('dialog');
@@ -450,6 +460,69 @@ export const SCREENS = [
       );
       await page.goto('/');
       await page.getByRole('heading', { name: 'Choisissez un nouveau mot de passe' }).waitFor();
+    },
+  },
+  {
+    // Double authentification (issue #656) : mot de passe juste, la console demande le code.
+    // Réponse simulée : les comptes de démonstration ne l'ont pas activée.
+    name: 'connexion-code',
+    hash: '',
+    role: null,
+    prepare: async (page) => {
+      await page.route('**/api/auth/login', (route) =>
+        route.fulfill({ status: 200, json: { totpRequired: true, challenge: 'demo' } }),
+      );
+      await page.getByLabel('Identifiant').fill('admin-demo');
+      await page.getByLabel('Mot de passe', { exact: true }).fill('demonstration-admin');
+      await page.getByRole('button', { name: 'Se connecter' }).click();
+      await page.getByRole('heading', { name: 'Saisissez votre code' }).waitFor();
+    },
+  },
+  {
+    // Code faux : l'erreur s'affiche sous le champ (réponse simulée).
+    name: 'connexion-code-faux',
+    hash: '',
+    role: null,
+    prepare: async (page) => {
+      await page.route('**/api/auth/login', (route) =>
+        route.fulfill({ status: 200, json: { totpRequired: true, challenge: 'demo' } }),
+      );
+      await page.route('**/api/auth/login/totp', (route) =>
+        route.fulfill({ status: 401, json: { error: 'invalid_code' } }),
+      );
+      await page.getByLabel('Identifiant').fill('admin-demo');
+      await page.getByLabel('Mot de passe', { exact: true }).fill('demonstration-admin');
+      await page.getByRole('button', { name: 'Se connecter' }).click();
+      await page.getByLabel(TOTP_CODE_LABEL).fill('123456');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await page.getByRole('alert').waitFor();
+    },
+  },
+  // Profil : activation de la double authentification (issue #656).
+  { name: 'double-authentification', hash: '#/double-authentification', role: 'admin' },
+  {
+    // Clé fixe (réponse simulée) : la capture ne change pas d'une fois sur l'autre.
+    name: 'double-authentification-cle',
+    hash: '#/double-authentification',
+    role: 'admin',
+    prepare: async (page) => {
+      await mockTotpSetup(page);
+      await page.getByRole('button', { name: 'Activer la double authentification' }).click();
+      await page.getByLabel(TOTP_CODE_LABEL).waitFor();
+    },
+  },
+  {
+    name: 'double-authentification-activee',
+    hash: '#/double-authentification',
+    role: 'admin',
+    prepare: async (page) => {
+      await mockTotpSetup(page);
+      await page.route('**/api/auth/totp/enable', (route) => route.fulfill({ status: 204 }));
+      await page.getByRole('button', { name: 'Activer la double authentification' }).click();
+      await page.getByLabel('Mot de passe actuel', { exact: true }).fill('demonstration-admin');
+      await page.getByLabel(TOTP_CODE_LABEL).fill('123456');
+      await page.getByRole('button', { name: 'Activer', exact: true }).click();
+      await page.getByText('Double authentification activée.').waitFor();
     },
   },
   // Pied de page (version) : thème sombre, puis version d'une image construite, avant et après

@@ -8,7 +8,11 @@ Une machine, une commande. Pour le dossier de validation avant des données rée
 - Docker avec le plugin Compose, ou Podman avec `podman compose`.
 - Un stockage S3 (celui de l'organisation) **ou** le profil `minio` de ce dépôt, pour les essais.
 - Un tenant Microsoft 365 et la phrase de chiffrement Atlas (14 octets au moins, conservée hors
-  ligne : sa perte rend les sauvegardes illisibles).
+  ligne : sa perte rend les sauvegardes illisibles). Elle chiffre aussi les clés de double
+  authentification des comptes : la changer empêche ces comptes de se connecter. Sans elle,
+  la double authentification ne peut pas être activée. Chaque compte local l'active, s'il le
+  souhaite, avec le lien « Double authentification » en bas de la barre latérale. Pour l'instant,
+  un compte dont le téléphone est perdu n'a aucun recours dans la console.
 
 ## Lancement
 

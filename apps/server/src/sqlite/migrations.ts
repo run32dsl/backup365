@@ -106,6 +106,16 @@ export const ACCOUNT_MIGRATIONS: readonly Migration[] = [
         WHERE oidc_subject IS NOT NULL;
     `,
   },
+  {
+    version: 3,
+    name: 'totp',
+    // Double authentification (issue #656) : secret chiffré (jamais en clair), dernier pas de
+    // temps accepté (un code déjà utilisé ne rouvre pas de session).
+    sql: `
+      ALTER TABLE accounts ADD COLUMN totp_secret TEXT;
+      ALTER TABLE accounts ADD COLUMN totp_last_step INTEGER;
+    `,
+  },
 ];
 
 /**

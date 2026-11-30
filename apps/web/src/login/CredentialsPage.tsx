@@ -3,11 +3,15 @@ import {
   RETRY_NOW,
   UNREACHABLE,
   authenticate,
+  isCodeStep,
   loadOidcEnabled,
   lockedMessage,
+  verifyLoginCode,
+  type CodeStep,
   type Outcome,
   type SessionInfo,
 } from '../session.js';
+import { CodeView } from './CodeView.js';
 import { CredentialsView } from './CredentialsView.js';
 import { text } from './Field.js';
 
@@ -45,9 +49,9 @@ export function CredentialsPage({
         clearInterval(timer);
         setUntil(undefined);
         setAnnouncement(RETRY_NOW);
-        // Le bouton se réactive au rendu suivant ; le champ identifiant reprend le focus.
+        // Le bouton se réactive au rendu suivant ; le premier champ reprend le focus.
         setTimeout(() => {
-          root.current?.querySelector<HTMLInputElement>('input[name="username"]')?.focus();
+          root.current?.querySelector<HTMLInputElement>('form input')?.focus();
         }, 0);
       } else if (left % 30 === 0) setAnnouncement(lockedMessage(left));
     }, 1000);
@@ -55,25 +59,26 @@ export function CredentialsPage({
       clearInterval(timer);
     };
   }, [until]);
-  const submit = (form: FormData) => {
-    if (lockedSec > 0) return;
-    if (mode === 'setup' && text(form, 'password') !== text(form, 'confirm')) {
-      setError('Les deux mots de passe ne correspondent pas.');
-      return;
-    }
+  // Étape « code » : mot de passe juste d'un compte à double authentification.
+  const [challenge, setChallenge] = useState<string>();
+  const settle = (request: Promise<Outcome<SessionInfo | CodeStep>>) => {
     setBusy(true);
     setError(undefined);
     setRequestId(undefined);
     setAnnouncement('');
-    authenticate(mode, text(form, 'username').trim(), text(form, 'password')).then(
-      (outcome: Outcome<SessionInfo>) => {
+    request.then(
+      (outcome) => {
         setBusy(false);
-        if (outcome.ok) onSession(outcome.value);
-        else if (outcome.retryAfterSec) {
+        if (outcome.ok) {
+          if (isCodeStep(outcome.value)) setChallenge(outcome.value.challenge);
+          else onSession(outcome.value);
+        } else if (outcome.retryAfterSec) {
           setUntil(Date.now() + outcome.retryAfterSec * 1000);
           setLockedSec(outcome.retryAfterSec);
           setStartSec(outcome.retryAfterSec);
         } else {
+          // Étape périmée : retour au mot de passe, avec l'explication.
+          if (outcome.code === 'login_expired') setChallenge(undefined);
           setError(outcome.message);
           setRequestId(outcome.requestId);
         }
@@ -84,6 +89,37 @@ export function CredentialsPage({
       },
     );
   };
+  const submit = (form: FormData) => {
+    if (lockedSec > 0) return;
+    if (challenge) {
+      settle(verifyLoginCode(challenge, text(form, 'code').replace(/\s/g, '')));
+      return;
+    }
+    if (mode === 'setup' && text(form, 'password') !== text(form, 'confirm')) {
+      setError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    settle(authenticate(mode, text(form, 'username').trim(), text(form, 'password')));
+  };
+  if (challenge) {
+    return (
+      <div ref={root} className="login-page-body">
+        <CodeView
+          error={error}
+          requestId={requestId}
+          busy={busy}
+          lockedSec={lockedSec}
+          lockedStartSec={startSec}
+          announcement={announcement}
+          onSubmit={submit}
+          onBack={() => {
+            setChallenge(undefined);
+            setError(undefined);
+          }}
+        />
+      </div>
+    );
+  }
   return (
     <div ref={root} className="login-page-body">
       <CredentialsView

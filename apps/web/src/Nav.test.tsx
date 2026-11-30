@@ -85,6 +85,7 @@ describe('keyboard path of the console', () => {
       '↺Restaurer',
       '≡Activités',
       'Mot de passe',
+      'Double authentifi­cation',
       'Se déconnecter',
       'Contenu',
     ]);

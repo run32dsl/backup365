@@ -217,6 +217,26 @@ describe("branchement de l'indexeur de recherche", () => {
     ).toThrow(/BACKUP365_INDEX_INTERVAL_MINUTES/);
   });
 
+  it('encrypts two-step secrets with a key from the encryption passphrase, refused without it (#656)', async () => {
+    const { handle, release } = blockedAtlas();
+    app = createServer(storageEnv(), 't', noFile, () => handle);
+    await app.ready();
+    await signIn(app);
+    expect((await app.inject({ method: 'POST', url: '/api/auth/totp/setup' })).statusCode).toBe(
+      200,
+    );
+    release();
+    await app.close();
+
+    rmSync(join(dir, 'data'), { recursive: true });
+    mkdirSync(join(dir, 'data'));
+    app = createServer(imageEnv(), 't', noFile);
+    await signIn(app);
+    const res = await app.inject({ method: 'POST', url: '/api/auth/totp/setup' });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({ error: 'totp_unavailable' });
+  });
+
   it('stops the indexer and releases the SDK on close', async () => {
     const { handle, release } = blockedAtlas();
     const dispose = vi.spyOn(handle, 'dispose');

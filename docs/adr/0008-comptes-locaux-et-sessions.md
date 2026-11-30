@@ -82,6 +82,24 @@ s'authentifier simplement. Le SSO Microsoft (OIDC Entra ID) viendra dans une iss
   rôle), jamais le mot de passe. Tant que le changement n'est pas fait, seules `/api/auth/me`,
   `/logout` et `/password` répondent (403 `password_change_required` ailleurs). Remplace le mot
   de passe saisi par l'administrateur, qui le connaissait durablement.
+- **Double authentification, premier pas** (issue #656, décision du PM du 2026-11-30) :
+  facultative, activée par chaque compte local depuis son profil (`#/double-authentification`).
+  Code temporaire de la RFC 6238 calculé avec `node:crypto` seul (`totp.ts`, HMAC-SHA-1, pas de
+  30 s, 6 chiffres, pas courant ± 1), sans dépendance. `POST /api/auth/totp/setup` rend une clé
+  base32 de 160 bits (`Cache-Control: no-store`), gardée en mémoire 15 min ; seuls le mot de
+  passe actuel et un premier code juste (`POST /api/auth/totp/enable`) l'enregistrent, ferment
+  les autres sessions du compte et consignent `account.update` (`totp_enabled`). Le mot de passe
+  empêche qu'une session volée lie le compte à l'application d'un tiers. Le secret est **chiffré au repos** (AES-256-GCM, nonce aléatoire,
+  identifiant du compte en données authentifiées) par une clé dérivée (HKDF) de
+  `BACKUP365_ENCRYPTION_PASSPHRASE` ; sans elle, l'activation répond 503 et un compte qui l'a
+  activée ne peut plus se connecter (fail-closed). La démo a une clé publique. À la connexion, un
+  mot de passe juste rend `{ totpRequired, challenge }` sans session ; `POST /api/auth/login/totp`
+  (publique) prend ce jeton d'étape (5 min, en mémoire) et le code. Les codes faux comptent dans
+  la **même temporisation** que le mot de passe (par compte et par IP), le mot de passe juste ne
+  remet pas le compteur du compte à zéro, seul le code juste le fait. Un code ne sert qu'une fois
+  (dernier pas accepté en base). Fermer les sessions d'un compte (mot de passe changé ou
+  réinitialisé) ferme aussi ses étapes « code » en attente. Hors périmètre : codes de secours et réinitialisation par un
+  administrateur (pas 2), QR code et obligation pour les administrateurs (pas 3).
 - **Compte de test et dépannage** : commande locale
   `node apps/server/dist/admin.js create-admin --username <nom> --password-stdin` (mot de passe sur
   l'entrée standard, jamais en argument). Elle refuse un nom pris, journalise (acteur `cli`),
@@ -96,8 +114,9 @@ s'authentifier simplement. Le SSO Microsoft (OIDC Entra ID) viendra dans une iss
   est mono-processus (ADR 0007).
 - La console parle HTTP : sans proxy HTTPS, le mot de passe circule en clair. Documenté ; le
   guide Synology reste « réseau local uniquement ».
-- Pas de double authentification, de politique d'expiration de mot de passe ni de verrouillage
-  définitif : hors périmètre, à décider avec le SSO Entra.
+- Double authentification facultative seulement (issue #656) ; pas de politique d'expiration de
+  mot de passe ni de verrouillage définitif. Tant que le pas 2 n'est pas livré, un compte qui perd
+  son application d'authentification n'a pas de recours dans la console.
 - Le verrou par compte permet à qui atteint le port de bloquer un compte, `admin` compris, pendant
   15 minutes au plus. Derrière un proxy non déclaré, une adresse partagée verrouille tout le monde.
 - Le journal d'audit ne se purge pas : le passage en verrou n'est consigné qu'une fois par série

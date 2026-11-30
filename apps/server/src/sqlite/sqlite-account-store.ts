@@ -24,6 +24,8 @@ export interface Account {
 
 export interface AccountRecord extends Account {
   passwordHash: string;
+  /** Secret de double authentification chiffré (`totp.ts`) ; `null` tant qu'elle n'est pas activée. */
+  totpSecret: string | null;
 }
 
 export interface NewAccount {
@@ -52,6 +54,7 @@ interface Row {
   disabled: number;
   must_change_password: number;
   oidc_subject: string | null;
+  totp_secret: string | null;
   created_at: string;
 }
 
@@ -64,6 +67,7 @@ function toRecord(row: Row): AccountRecord {
     disabled: row.disabled === 1,
     mustChangePassword: row.must_change_password === 1,
     oidc: row.oidc_subject !== null,
+    totpSecret: row.totp_secret,
     createdAt: row.created_at,
   };
 }
@@ -178,6 +182,30 @@ export class SqliteAccountStore {
       )
       .get(username, passwordHash, new Date().toISOString()) as unknown as Row | undefined;
     return row && toRecord(row);
+  }
+
+  /** Enregistre le secret chiffré de double authentification ; faux si le compte n'existe pas. */
+  setTotpSecret(id: number, sealed: string): boolean {
+    return (
+      this.db
+        .prepare('UPDATE accounts SET totp_secret = ?, totp_last_step = NULL WHERE id = ?')
+        .run(sealed, id).changes === 1
+    );
+  }
+
+  /**
+   * Retient le pas de temps d'un code accepté, en une instruction : faux si ce pas (ou un plus
+   * récent) a déjà servi, de sorte qu'un code ne s'utilise qu'une fois, même en parallèle.
+   */
+  acceptTotpStep(id: number, step: number): boolean {
+    return (
+      this.db
+        .prepare(
+          `UPDATE accounts SET totp_last_step = ?
+           WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)`,
+        )
+        .run(step, id, step).changes === 1
+    );
   }
 
   /**

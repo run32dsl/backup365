@@ -15,6 +15,8 @@ export const CSRF_HEADER = 'x-csrf-token';
 export const PUBLIC_ROUTES: ReadonlySet<string> = new Set([
   '/api/health',
   '/api/auth/login',
+  // Deuxième étape de connexion (code temporaire) : le jeton d'étape remplace la session.
+  '/api/auth/login/totp',
   '/api/auth/setup',
   '/api/auth/setup-status',
   // Connexion Microsoft (ADR 0015) ; `demo-authorize` n'existe qu'en mode démo.

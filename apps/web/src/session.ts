@@ -11,6 +11,13 @@ export interface User {
   mustChangePassword?: boolean;
   /** Connecté avec un compte Microsoft : pas de mot de passe local à changer. */
   oidc?: boolean;
+  /** Double authentification activée : la connexion demande un code après le mot de passe. */
+  totp?: boolean;
+}
+
+/** Mot de passe juste d'un compte à double authentification : le code reste à saisir. */
+export interface CodeStep {
+  challenge: string;
 }
 
 export interface SessionInfo {
@@ -46,6 +53,15 @@ const MESSAGES: Record<string, string> = {
     'Ce compte Microsoft tient son rôle de ses groupes Entra : à modifier dans Entra ID.',
   bad_request:
     'Saisie invalide : 3 à 64 caractères (lettres, chiffres, . _ @ -) pour l’identifiant.',
+  invalid_code:
+    'Code incorrect. Saisissez le code affiché en ce moment dans votre application d’authentification.',
+  login_expired: 'Le délai est dépassé. Saisissez de nouveau votre mot de passe.',
+  totp_setup_expired: 'Le délai est dépassé. Recommencez l’activation.',
+  totp_already_enabled: 'La double authentification est déjà activée sur ce compte.',
+  oidc_account:
+    'Vous êtes connecté avec un compte Microsoft : la double authentification se règle chez Microsoft.',
+  totp_unavailable:
+    'La double authentification n’est pas disponible sur cette console. Contactez l’administrateur de la console.',
 };
 
 /** Console injoignable (réseau coupé ou serveur arrêté). */
@@ -127,25 +143,72 @@ export async function loadGate(fetchFn: typeof fetch = fetch): Promise<Gate> {
   return { status: needsSetup ? 'setup' : 'login' };
 }
 
-/** Connexion (`login`) ou création du premier administrateur (`setup`). */
+/**
+ * Connexion (`login`) ou création du premier administrateur (`setup`). Un compte à double
+ * authentification rend d'abord l'étape « code » (`challenge`), sans session.
+ */
 export async function authenticate(
   kind: 'login' | 'setup',
   username: string,
   password: string,
   fetchFn: typeof fetch = fetch,
-): Promise<Outcome<SessionInfo>> {
-  const res = await fetchFn(`/api/auth/${kind}`, json({ username, password }));
+): Promise<Outcome<SessionInfo | CodeStep>> {
+  return sessionOutcome(await fetchFn(`/api/auth/${kind}`, json({ username, password })));
+}
+
+/** Deuxième étape de la connexion : le code de l'application d'authentification. */
+export async function verifyLoginCode(
+  challenge: string,
+  code: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Outcome<SessionInfo | CodeStep>> {
+  return sessionOutcome(await fetchFn('/api/auth/login/totp', json({ challenge, code })));
+}
+
+/** Vrai si la réponse demande encore le code (mot de passe juste, double authentification). */
+export const isCodeStep = (value: SessionInfo | CodeStep): value is CodeStep =>
+  'challenge' in value;
+
+async function sessionOutcome(res: Response): Promise<Outcome<SessionInfo | CodeStep>> {
   if (!res.ok) {
     const retryAfterSec = res.status === 429 ? await retryAfterOf(res) : undefined;
     const requestId = res.headers.get('x-request-id') ?? undefined;
+    // `login_expired` : l'étape « code » est à reprendre au mot de passe.
+    const body = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { error?: unknown } | null;
+    const expired = body?.error === 'login_expired';
     return {
       ok: false,
       message: await errorMessage(res),
       ...(retryAfterSec ? { retryAfterSec } : {}),
       ...(requestId ? { requestId } : {}),
+      ...(expired ? { code: 'login_expired' } : {}),
     };
   }
-  return { ok: true, value: (await res.json()) as SessionInfo };
+  const body = (await res.json()) as SessionInfo | { totpRequired: true; challenge: string };
+  return {
+    ok: true,
+    value: 'challenge' in body ? { challenge: body.challenge } : body,
+  };
+}
+
+/** Commence l'activation : la clé à saisir dans l'application d'authentification. */
+export async function startTotpSetup(fetchFn: typeof fetch = fetch): Promise<Outcome<string>> {
+  const res = await fetchFn('/api/auth/totp/setup', json({}));
+  if (!res.ok) return { ok: false, ...(await failureOf(res)) };
+  return { ok: true, value: ((await res.json()) as { secret: string }).secret };
+}
+
+/** Confirme l'activation par le mot de passe actuel et le premier code de l'application. */
+export async function enableTotp(
+  currentPassword: string,
+  code: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<Outcome<null>> {
+  const res = await fetchFn('/api/auth/totp/enable', json({ currentPassword, code }));
+  return res.ok ? { ok: true, value: null } : { ok: false, ...(await failureOf(res)) };
 }
 
 export async function logout(fetchFn: typeof fetch = fetch): Promise<void> {
