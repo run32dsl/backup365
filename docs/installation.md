@@ -457,6 +457,15 @@ d'audit, avec le contrôle d'intégrité de la chaîne (ADR 0027). Aucun contenu
 n'y figure. Le lieu de stockage indiqué est l'hôte de `BACKUP365_S3_ENDPOINT` et sa région. La
 console ne garde pas les fichiers : chaque génération est inscrite au journal d'audit.
 
+## Consommation du stockage
+
+Sources › « Stockage » (administrateurs) montre la place occupée par les sauvegardes, son
+évolution sur 30 et 90 jours, la croissance moyenne et la date estimée de saturation (ADR 0028).
+La console mesure le bucket une fois par jour et garde 91 mesures dans `storage.sqlite`
+(dossier de données, reconstructible : seul l'historique est perdu). Elle ne connaît pas la taille
+du disque : renseignez-la avec « Renseigner la capacité » pour obtenir la date estimée et
+l'alerte (seuil réglable, 80 % par défaut), affichée sur l'accueil et dans le rapport par mail.
+
 ## Dépannage : erreurs de l'API
 
 Toute réponse d'erreur de l'API (4xx, 5xx) est journalisée en JSON (`warn` ou `error`) avec la

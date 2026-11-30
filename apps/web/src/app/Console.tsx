@@ -17,6 +17,7 @@ import { SharePointPage } from '../SharePointPage.js';
 import { parseSharePointHash } from '../sharepoint.js';
 import { SearchPage } from '../SearchPage.js';
 import { StatusPage } from '../StatusPage.js';
+import { StoragePage } from '../StoragePage.js';
 import { parseMailHash, parseSearchHash } from '../mail.js';
 import { PlansPage } from '../PlansPage.js';
 import { ReportsPage } from '../ReportsPage.js';
@@ -108,6 +109,7 @@ export function Console({
         {screen === 'reports' && <ReportsPage />}
         {screen === 'compliance' && <CompliancePage />}
         {screen === 'status' && <StatusPage />}
+        {screen === 'storage' && <StoragePage />}
         {screen === 'forbidden' && <ForbiddenView />}
         {screen === 'password' && (
           <PasswordPage forced={false} onDone={() => undefined} onCancel={goHome} />

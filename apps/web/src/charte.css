@@ -2129,3 +2129,160 @@ main.auth {
     text-align: center;
   }
 }
+
+/* Stockage (#659) : en-tête, trois cartes, graphique SVG sans bibliothèque, deux tableaux. */
+.storage-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.storage-head p {
+  margin: 0;
+}
+.storage-summary {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 1fr;
+  margin: var(--space-3) 0;
+}
+.storage-summary .storage-figure {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.storage-level-ok {
+  color: var(--ok-fg);
+}
+.storage-level-warning {
+  color: var(--warn-fg);
+}
+.storage-level-full {
+  color: var(--err-fg);
+}
+.storage-note {
+  color: var(--muted);
+}
+.storage-evolution-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.storage-evolution-head h2 {
+  margin: 0;
+}
+.storage-chart-plot {
+  display: grid;
+  grid-template-columns: 4rem 1fr;
+  gap: var(--space-2);
+}
+.storage-chart-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--muted);
+  text-align: right;
+  white-space: nowrap;
+}
+.storage-chart svg {
+  display: block;
+  width: 100%;
+  height: 14rem;
+  overflow: visible;
+}
+.storage-chart line,
+.storage-chart polyline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+.storage-axis {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.storage-capacity {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+.storage-threshold {
+  stroke: var(--warn-fg);
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+.storage-used {
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.storage-chart-x {
+  display: flex;
+  justify-content: space-between;
+  margin-left: calc(4rem + var(--space-2));
+  color: var(--muted);
+}
+.storage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+}
+.storage-key {
+  display: inline-block;
+  width: 2rem;
+  vertical-align: middle;
+  border-top: 4px solid var(--accent);
+}
+.storage-key-capacity {
+  border-top: 2px solid var(--text);
+}
+.storage-key-threshold {
+  border-top: 2px dashed var(--warn-fg);
+}
+.storage-measures,
+.storage-advanced {
+  margin: var(--space-3) 0;
+}
+.storage-measures summary,
+.storage-advanced summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: var(--accent);
+  cursor: pointer;
+}
+.storage-tables {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: 1fr;
+}
+.storage-recap {
+  margin: var(--space-3) 0 var(--space-2);
+}
+@media (min-width: 900px) {
+  .storage-summary {
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  }
+  /* Pas la règle de l'accueil : les trois cartes ont la même largeur. */
+  .storage-summary .overview-card:first-child {
+    grid-column: auto;
+  }
+}
+@media (min-width: 75rem) {
+  .storage-tables {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-width: 40rem) {
+  .storage-head .btn {
+    width: 100%;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+  .storage-chart svg {
+    height: 10rem;
+  }
+}

@@ -62,6 +62,10 @@ import {
 import { catalogRowsOf } from './overview-routes.js';
 import { ReportService, seedDemoReports } from './report-service.js';
 import { tryOpenSearchIndex } from './sqlite/open-search-index.js';
+import { tryOpenStorageStore } from './sqlite/sqlite-storage-store.js';
+import { seedDemoStorage } from './storage-demo.js';
+import { StorageMeter } from './storage-meter.js';
+import { currentForecast } from './storage-routes.js';
 
 /**
  * Assemble le serveur d'après l'environnement, sans écouter de port : c'est ce que lance l'image
@@ -90,7 +94,9 @@ export function createServer(
   const openedAccounts = tryOpenAccountStore(join(dataDir, 'accounts.sqlite'));
   const openedPlans = tryOpenPlanStore(join(dataDir, 'plans.sqlite'));
   const openedReports = tryOpenReportStore(join(dataDir, 'reports.sqlite'));
+  const openedStorage = tryOpenStorageStore(join(dataDir, 'storage.sqlite'));
   const closeDatabases = (): void => {
+    openedStorage.store?.close();
     openedReports.store?.close();
     openedPlans.store?.close();
     opened.index?.close();
@@ -219,6 +225,7 @@ export function createServer(
         })
       : undefined;
 
+  const storageStore = openedStorage.store;
   const maxAgeHours = parseMaxAgeHours(env['BACKUP365_STATUS_MAX_AGE_HOURS']);
   const statusWorkloads = parseStatusWorkloads(env['BACKUP365_STATUS_WORKLOADS']);
   const reports =
@@ -234,6 +241,25 @@ export function createServer(
               { catalog: catalogForPlans, maxAgeHours, workloads: statusWorkloads },
               app.log,
             ),
+          ...(storageStore && { storage: () => currentForecast(storageStore) }),
+        })
+      : undefined;
+
+  // Mesure quotidienne du stockage (issue #659) : jamais en démo, dont les mesures sont fictives.
+  const storageMeter =
+    storageStore && startup.status === 'ready' && !demo
+      ? new StorageMeter({
+          store: storageStore,
+          atlas: startup.atlas.meter,
+          plans: async () =>
+            Promise.all(
+              (openedPlans.store?.list() ?? []).map(async (plan) => ({
+                id: plan.id,
+                dataTypes: plan.dataTypes,
+                items: await listPlanItems(plan, catalogForPlans),
+              })),
+            ),
+          logger: { error: (obj, msg) => app.log.error(obj, msg) },
         })
       : undefined;
 
@@ -296,6 +322,7 @@ export function createServer(
     ...(openedPlans.store ? { plans: openedPlans.store } : {}),
     ...(planScheduler ? { planScheduler } : {}),
     ...(reports ? { reports } : {}),
+    ...(storageStore ? { storageStore } : {}),
     ...(restoreService ? { restore: restoreService } : {}),
     ...(startup.status === 'ready' ? { drive: startup.atlas.drive } : {}),
     ...(driveRestoreService ? { driveRestore: driveRestoreService } : {}),
@@ -321,6 +348,10 @@ export function createServer(
   if (openedReports.error) {
     const code = (openedReports.error as NodeJS.ErrnoException).code;
     app.log.error({ code }, 'base des rapports indisponible, /api/reports répond 503');
+  }
+  if (openedStorage.error) {
+    const code = (openedStorage.error as NodeJS.ErrnoException).code;
+    app.log.error({ code }, 'base du stockage indisponible, /api/storage répond 503');
   }
   if (openedPlans.error) {
     const code = (openedPlans.error as NodeJS.ErrnoException).code;
@@ -352,21 +383,26 @@ export function createServer(
     app.addHook('onReady', async () => {
       if (auth) await seedDemo(auth, openedAudit.audit, demoNow, openedPlans.store);
       if (openedReports.store) seedDemoReports(openedReports.store, demoNow);
+      // Après les plans : les mesures fictives se répartissent entre eux.
+      const demoPlans = openedPlans.store?.list() ?? [];
+      if (storageStore) seedDemoStorage(storageStore, demoPlans, demoNow);
     });
   }
-  if (indexer || anchorer || planScheduler || reports) {
+  if (indexer || anchorer || planScheduler || reports || storageMeter) {
     // Au démarrage de l'application, sans retarder l'écoute ni /api/health.
     app.addHook('onReady', () => {
       indexer?.start();
       anchorer?.start();
       planScheduler?.start();
       reports?.start();
+      storageMeter?.start();
     });
   }
   app.addHook('onClose', async () => {
     await indexer?.stop();
     await planScheduler?.stop();
     await reports?.stop();
+    await storageMeter?.stop();
     await backup?.api.dispose().catch(() => {
       app.log.error('libération du SDK de sauvegarde en échec');
     });

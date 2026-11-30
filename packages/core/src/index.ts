@@ -146,3 +146,4 @@ export {
   volumeText,
   type ReportCounts,
 } from './report-text.js';
+export * from './storage-usage.js';

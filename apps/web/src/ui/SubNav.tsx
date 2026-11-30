@@ -61,8 +61,14 @@ export function SettingsNav({ current }: { current: 'accounts' | 'reports' | 'co
   );
 }
 
-/** Vues de « Sources » : les plans pour tous, l'état des sources pour les administrateurs. */
-export function SourcesNav({ current, admin }: { current: 'plans' | 'status'; admin: boolean }) {
+/** Vues de « Sources » : les plans pour tous, l'état des sources et le stockage pour les administrateurs. */
+export function SourcesNav({
+  current,
+  admin,
+}: {
+  current: 'plans' | 'status' | 'storage';
+  admin: boolean;
+}) {
   if (!admin) return null;
   return (
     <SubNav
@@ -70,6 +76,7 @@ export function SourcesNav({ current, admin }: { current: 'plans' | 'status'; ad
       links={[
         { href: '#/plans', label: 'Plans de protection', current: current === 'plans' },
         { href: '#/sources', label: 'État des sources', current: current === 'status' },
+        { href: '#/stockage', label: 'Stockage', current: current === 'storage' },
       ]}
     />
   );

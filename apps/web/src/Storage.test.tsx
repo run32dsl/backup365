@@ -1,0 +1,256 @@
+import type { StorageForecast } from '@backup365/core';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { navEntries, screenFor } from './app/routing.js';
+import { targetView } from './auditLabels.js';
+import { StorageContent } from './StoragePage.js';
+import { HomeAlerts } from './StorageBlocked.js';
+import {
+  STORAGE_LABELS,
+  inputOf,
+  parseCapacity,
+  projectionText,
+  recapText,
+  thresholdLine,
+  type StorageView,
+} from './storage.js';
+import { axisMax, chartPoints, chartSummary } from './storage/StorageChart.js';
+import { StorageFillAlertView } from './storage/StorageFillAlert.js';
+
+const noop = () => undefined;
+/** Espaces insécables rendus ordinaires, pour comparer aux textes de la maquette. */
+const plain = (s: string): string => s.replace(/\u00a0/g, ' ').replace(/&#x27;/g, '’');
+
+const forecast: StorageForecast = {
+  measuredDay: '2026-11-30',
+  usedBytes: 2.62e12,
+  capacityBytes: 4e12,
+  thresholdPct: 80,
+  percent: 65.5,
+  level: 'ok',
+  growth30: 6e9,
+  growth90: 5e9,
+  availableFrom: null,
+  saturation: { kind: 'date', day: '2027-07-18', days: 230 },
+  threshold: { kind: 'date', day: '2027-03-07', days: 97 },
+  stale: false,
+};
+
+const view = (f: StorageForecast | null): StorageView => ({
+  settings: { capacityBytes: f?.capacityBytes ?? null, thresholdPct: 80 },
+  forecast: f,
+  measures: [
+    { day: '2026-10-31', totalBytes: 2.44e12 },
+    { day: '2026-11-30', totalBytes: 2.62e12 },
+  ],
+  services: [{ service: 'mail', bytes: 1.1e12, change30: 6e10 }],
+  plans: [
+    { planId: 'p1', name: 'Messagerie des services', bytes: 1.1e12, change30: 6e10 },
+    { planId: null, name: null, bytes: 1.52e12, change30: 1.2e11 },
+  ],
+});
+
+const render = (f: StorageForecast | null | 'loading' | 'error') =>
+  plain(
+    renderToStaticMarkup(
+      <StorageContent
+        state={f === 'loading' || f === 'error' ? f : view(f)}
+        period={30}
+        onPeriod={noop}
+        onRetry={noop}
+      />,
+    ),
+  );
+
+describe('page Stockage', () => {
+  it('répond en tête : occupation, croissance, date estimée et seuil (maquette, 1280 px)', () => {
+    const html = render(forecast);
+    expect(html).toContain('2,62 To sur 4,00 To');
+    expect(html).toContain('66 % <span aria-hidden="true">✔</span> Sous le seuil');
+    expect(html).toContain('30 jours : +6 Go/jour');
+    expect(html).toContain('90 jours : +5 Go/jour');
+    expect(html).toContain('18/07/2027 (230 jours)');
+    expect(html).toContain('Seuil de 80 % : 07/03/2027');
+    expect(html).toContain(STORAGE_LABELS.note);
+    expect(html).toContain('role="img"');
+    expect(html).toContain('De 2,44 To à 2,62 To en 30 jours');
+    expect(html).toContain('Messagerie des services');
+    expect(html).toContain('Autres données');
+    expect(html).toContain('+180 Go');
+  });
+
+  it('au seuil : avertissement ; plein : erreur à la place', () => {
+    const warning = render({
+      ...forecast,
+      percent: 82,
+      level: 'warning',
+      threshold: { kind: 'reached' },
+    });
+    expect(warning).toContain('Stockage à 82 %');
+    expect(warning).toContain('Seuil d’alerte de 80 % dépassé.');
+    expect(warning).toContain('Seuil de 80 % dépassé');
+    const full = render({
+      ...forecast,
+      percent: 101,
+      level: 'full',
+      saturation: { kind: 'reached' },
+    });
+    expect(full).toContain(STORAGE_LABELS.fullTitle);
+    expect(full).not.toContain('Stockage à');
+  });
+
+  it('sans capacité : ni pourcentage, ni seuil, ni date ; la croissance reste', () => {
+    const html = render({
+      ...forecast,
+      capacityBytes: null,
+      percent: null,
+      level: null,
+      saturation: null,
+      threshold: null,
+    });
+    expect(html).toContain('2,62 To occupés');
+    expect(html).toContain(STORAGE_LABELS.noCapacity);
+    expect(html).toContain('30 jours : +6 Go/jour');
+    expect(html).not.toContain('Seuil');
+    expect(html).not.toContain(' %');
+  });
+
+  it('moins de 7 mesures : la date de disponibilité remplace croissance et dates', () => {
+    const html = render({
+      ...forecast,
+      growth30: null,
+      growth90: null,
+      saturation: null,
+      threshold: null,
+      availableFrom: '2026-12-04',
+    });
+    expect(html.match(/Estimation disponible à partir du 04\/12\/2026\./gu)).toHaveLength(2);
+  });
+
+  it('mesure ancienne, chargement, erreur et vide', () => {
+    expect(render({ ...forecast, stale: true, measuredDay: '2026-11-26' })).toContain(
+      'Dernière mesure le 26/11/2026. Prévenez l’exploitant du serveur.',
+    );
+    expect(render('loading')).toContain('Chargement du stockage…');
+    expect(render('error')).toContain('Impossible d’afficher le stockage.');
+    const empty = render(null);
+    expect(empty).toContain(STORAGE_LABELS.empty);
+    expect(empty).not.toContain('<svg');
+  });
+});
+
+describe('dates estimées', () => {
+  it('écrit chaque cas en clair', () => {
+    expect(projectionText({ kind: 'stable' })).toBe('Aucune saturation prévue au rythme actuel.');
+    expect(projectionText({ kind: 'far' })).toBe('Dans plus de 2 ans');
+    expect(thresholdLine({ kind: 'stable' }, 80)).toBeNull();
+  });
+});
+
+describe('boîte « Capacité de stockage »', () => {
+  it('lit la saisie, en Go ou en To, avec une virgule', () => {
+    expect(parseCapacity({ amount: '3,2', unit: 'To', threshold: '80' })).toEqual({
+      ok: true,
+      settings: { capacityBytes: 3.2e12, thresholdPct: 80 },
+    });
+    expect(parseCapacity({ amount: '500', unit: 'Go', threshold: '90' })).toMatchObject({
+      settings: { capacityBytes: 5e11 },
+    });
+  });
+
+  it('refuse 0, un texte et un seuil hors de 50 à 95 %', () => {
+    expect(parseCapacity({ amount: '0', unit: 'To', threshold: '80' })).toEqual({
+      ok: false,
+      capacity: 'Saisissez un nombre supérieur à 0.',
+    });
+    for (const amount of ['1e20', '0x50', '200000']) {
+      expect(parseCapacity({ amount, unit: 'To', threshold: '80' }).ok).toBe(false);
+    }
+    expect(parseCapacity({ amount: 'abc', unit: 'To', threshold: '96' })).toEqual({
+      ok: false,
+      capacity: 'Saisissez un nombre supérieur à 0.',
+      threshold: 'Choisissez un seuil entre 50 et 95 %.',
+    });
+  });
+
+  it('reprend les réglages enregistrés et les dit en clair', () => {
+    expect(inputOf({ capacityBytes: 4e12, thresholdPct: 80 })).toEqual({
+      amount: '4',
+      unit: 'To',
+      threshold: '80',
+    });
+    expect(inputOf({ capacityBytes: null, thresholdPct: 80 }).amount).toBe('');
+    expect(plain(recapText(4e12, 80))).toBe(
+      'En clair : vous serez alerté à partir de 3,20 To occupés (80 % de 4,00 To).',
+    );
+  });
+});
+
+describe('accueil', () => {
+  const alert = {
+    level: 'warning' as const,
+    percent: 82,
+    saturation: { kind: 'date' as const, day: '2027-03-30', days: 120 },
+  };
+
+  it('avertit l’administrateur avec les chiffres et « Voir la consommation »', () => {
+    const html = plain(renderToStaticMarkup(<StorageFillAlertView alert={alert} admin />));
+    expect(html).toContain('Stockage à 82 %');
+    expect(html).toContain('Saturation estimée le 30/03/2027.');
+    expect(html).toContain('Voir la consommation');
+  });
+
+  it('avertit un opérateur sans chiffre ni lien, et dit « plein » à 100 %', () => {
+    const warning = renderToStaticMarkup(
+      <StorageFillAlertView alert={{ level: 'warning' }} admin={false} />,
+    );
+    expect(warning).toContain(STORAGE_LABELS.operatorWarning);
+    expect(warning).not.toContain('%');
+    expect(warning).not.toContain('Voir la consommation');
+    const full = renderToStaticMarkup(
+      <StorageFillAlertView alert={{ level: 'full' }} admin={false} />,
+    );
+    expect(full).toContain('L’espace de sauvegarde est plein.');
+    expect(full).toContain('alert-error');
+  });
+
+  it('se tait sous le seuil ; un stockage bloqué remplace l’alerte de remplissage', () => {
+    expect(renderToStaticMarkup(<StorageFillAlertView alert={{ level: null }} admin />)).toBe('');
+    const blocked = renderToStaticMarkup(
+      <HomeAlerts blocked config="loading" plans="loading" listed={[]} />,
+    );
+    expect(blocked).toContain('alert-error');
+  });
+});
+
+describe('navigation', () => {
+  it('ouvre Stockage sous Sources, pour les administrateurs seulement', () => {
+    expect(screenFor('#/stockage', true)).toBe('storage');
+    expect(screenFor('#/stockage', false)).toBe('forbidden');
+    expect(navEntries('storage', true).find((e) => e.current)?.label).toBe('Sources');
+  });
+});
+
+describe('journal d’audit', () => {
+  it('donne anciennes et nouvelles valeurs de la capacité', () => {
+    const t = targetView(
+      { resource: 'storage', target: 'before=4000000000000/80;after=none/85' },
+      null,
+    );
+    expect(t.name).toBe('Capacité de stockage modifiée');
+    expect(plain(t.secondary ?? '')).toBe('4,00 To, seuil 80 % → sans capacité, seuil 85 %');
+  });
+});
+
+describe('graphique', () => {
+  it('cale l’axe sur la capacité et résume la période', () => {
+    expect(axisMax([2.62e12], 4e12)).toBe(4e12);
+    expect(axisMax([2.62e12], null)).toBe(3e12);
+    const points = [
+      { day: '2026-10-31', totalBytes: 2e12 },
+      { day: '2026-11-30', totalBytes: 4e12 },
+    ];
+    expect(chartPoints(points, 4e12)).toBe('0.0,100.0 600.0,0.0');
+    expect(plain(chartSummary(points))).toBe('De 2,00 To à 4,00 To en 30 jours');
+  });
+});

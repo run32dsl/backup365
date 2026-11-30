@@ -6,6 +6,7 @@ import { RUNS_HASH, parseRunsHash } from '../activities/runs.js';
 import { REPORTS_HASH } from '../reports.js';
 import { COMPLIANCE_HASH } from '../compliance.js';
 import { COMPONENTS_HASH, LEGACY_STATUS_HASH, STATUS_HASH, TOTP_HASH } from '../routes.js';
+import { STORAGE_HASH } from '../storage.js';
 
 /**
  * Écran demandé par l'ancre de l'URL : `#/audit` le journal, `#/activites` les exécutions des
@@ -25,6 +26,7 @@ export function screenOf(
   | 'compliance'
   | 'plans'
   | 'status'
+  | 'storage'
   | 'password'
   | 'totp'
   | 'components'
@@ -42,6 +44,7 @@ export function screenOf(
   if (hash === REPORTS_HASH) return 'reports';
   if (hash === COMPLIANCE_HASH) return 'compliance';
   if (hash === STATUS_HASH) return 'status';
+  if (hash === STORAGE_HASH) return 'storage';
   if (hash === '#/password') return 'password';
   if (hash === TOTP_HASH) return 'totp';
   if (hash === COMPONENTS_HASH) return 'components';
@@ -63,7 +66,8 @@ export function screenFor(
   return (screen === 'accounts' ||
     screen === 'reports' ||
     screen === 'compliance' ||
-    screen === 'status') &&
+    screen === 'status' ||
+    screen === 'storage') &&
     !admin
     ? 'forbidden'
     : screen;
@@ -93,7 +97,7 @@ export function navEntries(screen: ReturnType<typeof screenFor>, admin: boolean)
       href: '#/plans',
       label: 'Sources',
       icon: '▤',
-      current: screen === 'plans' || screen === 'status',
+      current: screen === 'plans' || screen === 'status' || screen === 'storage',
     },
     {
       href: '#/search',

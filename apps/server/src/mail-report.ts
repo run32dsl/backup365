@@ -2,8 +2,10 @@ import {
   alignCompliance,
   planCompliance,
   reportCountLines,
+  storageReportLine,
   type ReportCounts,
   type StatusRow,
+  type StorageForecast,
 } from '@backup365/core';
 import type { StoredPlan, StoredRun } from './sqlite/sqlite-plan-store.js';
 import type { ReportFrequency } from './sqlite/sqlite-report-store.js';
@@ -83,13 +85,22 @@ export function summarize(
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n < 2 ? one : many}`;
 
-/** Corps du rapport : identique pour le rapport périodique et pour l'essai. */
-export function reportText(summary: ReportSummary, now: Date, frequency: ReportFrequency): string {
+/**
+ * Corps du rapport : identique pour le rapport périodique et pour l'essai. `storage` : occupation
+ * du stockage (issue #659), absente sans mesure.
+ */
+export function reportText(
+  summary: ReportSummary,
+  now: Date,
+  frequency: ReportFrequency,
+  storage: StorageForecast | null = null,
+): string {
   const period = frequency === 'weekly' ? 'des 7 derniers jours' : 'des dernières 24 heures';
   const lines = [
     `Rapport de sauvegarde backup365 ${period}, arrêté le ${utcText(now)} UTC.`,
     '',
     ...reportCountLines(summary),
+    ...(storage ? [storageReportLine(storage)] : []),
   ];
   if (summary.perPlan.length > 0) {
     lines.push('', 'Par plan de protection :');

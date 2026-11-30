@@ -2187,4 +2187,65 @@ export const SCREENS = [
       await page.getByRole('dialog', { name: 'Supprimer cet exemple ?' }).waitFor();
     },
   },
+  // Stockage (#659), en dernier : « seuil dépassé » enregistre une capacité de 3,2 To, que les
+  // écrans suivants (accueil) montrent.
+  {
+    name: 'stockage',
+    hash: '#/stockage',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('heading', { name: 'Par plan de protection' }).waitFor();
+    },
+  },
+  {
+    name: 'stockage-90-jours',
+    hash: '#/stockage',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('radio', { name: '90 jours' }).check();
+      await page.getByText('Voir les mesures en tableau').click();
+      await page.getByRole('table', { name: 'Mesures quotidiennes' }).waitFor();
+    },
+  },
+  {
+    name: 'stockage-capacite',
+    hash: '#/stockage',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Modifier la capacité' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Capacité de stockage' });
+      await dialog.getByText('Réglages avancés').click();
+      await dialog.getByText(/^En clair/u).waitFor();
+    },
+  },
+  {
+    name: 'stockage-seuil-depasse',
+    hash: '#/stockage',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Modifier la capacité' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Capacité de stockage' });
+      await dialog.getByLabel('Espace réservé aux sauvegardes').fill('3,2');
+      await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+      await page.getByText('Capacité enregistrée.').waitFor();
+      await page.getByText('Stockage à 82 %').waitFor();
+    },
+  },
+  {
+    name: 'accueil-stockage-alerte',
+    hash: '#/',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByText('Stockage à 82 %').waitFor();
+      await page.getByRole('heading', { name: 'Prochaine sauvegarde', level: 2 }).waitFor();
+    },
+  },
+  {
+    name: 'accueil-stockage-alerte-operateur',
+    hash: '#/',
+    role: 'operator',
+    prepare: async (page) => {
+      await page.getByText('L’espace de sauvegarde est presque plein.', { exact: false }).waitFor();
+    },
+  },
 ];

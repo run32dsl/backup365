@@ -1,4 +1,4 @@
-import type { AuditAction } from '@backup365/core';
+import { storageBytesText, type AuditAction } from '@backup365/core';
 import { dateTimeOf, dayOf, elementsInError, elementsWhich, plural } from './format.js';
 
 export const ACTION_LABELS: Record<AuditAction, string> = {
@@ -239,6 +239,19 @@ function auditFilters(target: string | undefined): string {
   return parts.length > 0 ? parts.join(', ') : 'sans filtre';
 }
 
+/** Capacité de stockage dans le journal (#659) : `before=4000000000000/80;after=none/80`. */
+export const STORAGE_TARGET = 'Capacité de stockage modifiée';
+
+function storageTarget(target: string | undefined): { name: string; secondary?: string } {
+  const m = /^before=(none|\d+)\/(\d+);after=(none|\d+)\/(\d+)$/.exec(target ?? '');
+  if (!m) return { name: STORAGE_TARGET };
+  const side = (capacity: string, pct: string) =>
+    capacity === 'none'
+      ? `sans capacité, seuil ${pct} %`
+      : `${storageBytesText(Number(capacity))}, seuil ${pct} %`;
+  return { name: STORAGE_TARGET, secondary: `${side(m[1]!, m[2]!)} → ${side(m[3]!, m[4]!)}` };
+}
+
 /**
  * Cible lisible : un nom, et pour un mail la boîte en texte secondaire. Jamais un identifiant
  * interne : mail ou plan introuvable → « Élément supprimé » / « Plan supprimé », sinon « — ».
@@ -270,6 +283,7 @@ export function targetView(
       ? { name: COMPLIANCE_TARGET, secondary: `du ${day(m[1])} au ${day(m[2])}` }
       : { name: COMPLIANCE_TARGET };
   }
+  if (e.resource === 'storage') return storageTarget(e.target);
   if (!e.target) return { name: NO_TARGET };
   if (e.resource === 'plan') {
     return { name: planNames?.get(e.target) ?? (planNames ? 'Plan supprimé' : NO_TARGET) };

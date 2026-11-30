@@ -44,6 +44,8 @@ import { registerSearchRoutes } from './search-routes.js';
 import { registerWebRoutes } from './static-web.js';
 import { registerOverviewRoutes } from './overview-routes.js';
 import { registerStatusRoutes, type StatusOptions } from './status-routes.js';
+import type { SqliteStorageStore } from './sqlite/sqlite-storage-store.js';
+import { registerStorageRoutes } from './storage-routes.js';
 
 export interface AppOptions {
   version: string;
@@ -75,6 +77,8 @@ export interface AppOptions {
   planScheduler?: PlanScheduler;
   /** Rapports par mail (issue #278) ; absents si leur base est illisible (503). */
   reports?: ReportService;
+  /** Mesures et capacité du stockage (issue #659) ; absentes si leur base est illisible (503). */
+  storageStore?: SqliteStorageStore;
   /** Restauration de mails ; absente, elle n'est pas configurée (503, bouton désactivé). */
   restore?: RestoreService;
   /** Parcours des OneDrive sauvegardés ; absent tant que le stockage n'est pas configuré. */
@@ -140,6 +144,7 @@ export function buildApp({
   plans,
   planScheduler,
   reports,
+  storageStore,
   restore,
   drive,
   driveRestore,
@@ -223,6 +228,7 @@ export function buildApp({
     });
     registerConfigurationRoutes(scope, { backupConfigured, workloads: status.workloads });
     registerReportRoutes(scope, reports, audit);
+    registerStorageRoutes(scope, storageStore, plans, audit);
     done();
   });
   void app.register((scope, _opts, done) => {
