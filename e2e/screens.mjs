@@ -75,6 +75,40 @@ async function toOtherAccountConfirmation(page, account) {
   await dialog.getByText('Étape 3 sur 3').waitFor();
 }
 
+/** Réglages › Conformité : période par défaut, motif, jusqu'au récapitulatif (étape 3). */
+async function toComplianceCheck(page) {
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await page
+    .getByLabel('Motif de l’export (obligatoire)')
+    .fill('Ticket INC-12345 : contrôle annuel DPO');
+  await page.getByRole('button', { name: 'Continuer' }).click();
+  await page.getByRole('button', { name: 'Générer le dossier' }).waitFor();
+}
+
+/**
+ * Génère le dossier, puis ouvre le HTML téléchargé à la place de la console, à l'écran ou en
+ * aperçu avant impression.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {'screen' | 'print'} media
+ */
+async function openComplianceDossier(page, media) {
+  await toComplianceCheck(page);
+  await page.getByRole('button', { name: 'Générer le dossier' }).click();
+  const link = page.getByRole('link', { name: 'Télécharger le dossier (HTML)' });
+  // Le fichier réellement téléchargé : la console interdit de relire l'adresse `blob:` (CSP).
+  const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
+  const { readFile } = await import('node:fs/promises');
+  const html = await readFile(await download.path(), 'utf8');
+  await page.emulateMedia({ media });
+  // L'impression se fait en A4 quelle que soit la largeur de l'écran : page de 210 mm à 96 ppp.
+  if (media === 'print') await page.setViewportSize({ width: 794, height: 1123 });
+  // Page vierge : comme un fichier ouvert depuis le disque, hors de la politique de la console.
+  await page.goto('about:blank');
+  await page.setContent(html);
+  await page.getByRole('heading', { name: '4. Intégrité du journal' }).waitFor();
+}
+
 /** Libellé du champ de code de la double authentification (connexion et activation). */
 const TOTP_CODE_LABEL = 'Code à 6 chiffres de votre application d’authentification';
 
@@ -1244,6 +1278,38 @@ export const SCREENS = [
     },
   },
   { name: 'rapports-page-reservee', hash: '#/rapports', role: 'operator' },
+  {
+    // Dossier de conformité (#658), étape 3 : récapitulatif avant génération.
+    name: 'conformite-verifier',
+    hash: '#/conformite',
+    role: 'admin',
+    prepare: toComplianceCheck,
+  },
+  {
+    name: 'conformite-resultat',
+    hash: '#/conformite',
+    role: 'admin',
+    prepare: async (page) => {
+      await toComplianceCheck(page);
+      await page.getByRole('button', { name: 'Générer le dossier' }).click();
+      await page.getByRole('link', { name: 'Télécharger le dossier (HTML)' }).waitFor();
+    },
+  },
+  {
+    // Le dossier HTML lui-même, tel que le navigateur l'ouvre après téléchargement.
+    name: 'conformite-dossier',
+    hash: '#/conformite',
+    role: 'admin',
+    prepare: (page) => openComplianceDossier(page, 'screen'),
+  },
+  {
+    // Aperçu avant impression : A4, noir sur blanc, tableaux et non blocs.
+    name: 'conformite-dossier-impression',
+    hash: '#/conformite',
+    role: 'admin',
+    prepare: (page) => openComplianceDossier(page, 'print'),
+  },
+  { name: 'conformite-page-reservee', hash: '#/conformite', role: 'operator' },
   {
     name: 'sources',
     hash: '#/sources',

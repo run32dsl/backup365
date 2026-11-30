@@ -196,6 +196,9 @@ export interface TargetInfo {
   targetMailbox?: string;
 }
 
+/** Cible de l'export du dossier de conformité dans le journal. */
+export const COMPLIANCE_TARGET = 'Dossier de conformité';
+
 /** Texte de « pas de cible » ; la colonne Cible du journal laisse alors sa cellule vide. */
 export const NO_TARGET = '—';
 
@@ -247,6 +250,14 @@ export function targetView(
           ? 'toutes les boîtes'
           : e.target; // absent : entrée antérieure ou filtre sans boîte indexée
     return scope ? { name: list, secondary: scope } : { name: list };
+  }
+  if (e.resource === 'compliance') {
+    // Dossier de conformité (#658) : `from=AAAA-MM-JJ;to=AAAA-MM-JJ`, jours inclus.
+    const m = /^from=(\d{4}-\d{2}-\d{2});to=(\d{4}-\d{2}-\d{2})$/.exec(e.target ?? '');
+    const day = (d: string) => dayOf(`${d}T00:00:00Z`);
+    return m?.[1] && m[2]
+      ? { name: COMPLIANCE_TARGET, secondary: `du ${day(m[1])} au ${day(m[2])}` }
+      : { name: COMPLIANCE_TARGET };
   }
   if (!e.target) return { name: NO_TARGET };
   if (e.resource === 'plan') {

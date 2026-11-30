@@ -47,14 +47,15 @@ export function RestoreSourceNav({ current }: { current: 'mail' | 'onedrive' | '
   );
 }
 
-/** Vues de « Réglages » (administrateurs) : les comptes, puis les rapports par mail. */
-export function SettingsNav({ current }: { current: 'accounts' | 'reports' }) {
+/** Vues de « Réglages » (administrateurs) : les comptes, les rapports par mail, la conformité. */
+export function SettingsNav({ current }: { current: 'accounts' | 'reports' | 'compliance' }) {
   return (
     <SubNav
       label="Vue des réglages"
       links={[
         { href: '#/comptes', label: 'Comptes', current: current === 'accounts' },
         { href: '#/rapports', label: 'Rapports par mail', current: current === 'reports' },
+        { href: '#/conformite', label: 'Conformité', current: current === 'compliance' },
       ]}
     />
   );
