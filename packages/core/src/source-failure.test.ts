@@ -52,6 +52,16 @@ describe('annotateFailures', () => {
     expect(b && effectiveState(b)).toBe('ok');
   });
 
+  it('dates the failure by the start of its run, like Plans and the home page (#730)', () => {
+    const failed: PlanRun = {
+      startedAt: '2026-12-01T02:24:00.000Z',
+      finishedAt: '2026-12-01T02:27:00.000Z',
+      status: 'failed',
+    };
+    const [a] = annotateFailures(rows, [failedPlan], () => [failed]);
+    expect(a?.failure?.at).toBe('2026-12-01T02:24:00.000Z');
+  });
+
   it('has no coveredBy when no other plan succeeded, and ignores a running last run', () => {
     const [a] = annotateFailures(rows, [failedPlan], (id) => runs[id] ?? []);
     expect(a?.failure?.coveredBy).toBeUndefined();

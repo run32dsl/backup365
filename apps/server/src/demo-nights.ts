@@ -3,7 +3,7 @@ import { nextRunAt, type RpoHours } from '@backup365/core';
 /**
  * Nuits de la démo (issue #728). Les exécutions semées des plans de nuit tombent dans la fenêtre
  * 22 h – 6 h, heure locale du serveur (ADR 0017), et ne se chevauchent jamais : une seule
- * sauvegarde à la fois par tenant. Le faux SDK date ses instantanés aux mêmes heures.
+ * sauvegarde à la fois par tenant. Le faux SDK tire ses instantanés mail de leurs réussites (#730).
  *
  * - « Boîte direction, quotidien » passe à ses vrais créneaux (22 h plus un décalage de 0 à 3 h,
  *   puis 4 h plus tard) : le planificateur trouve donc une exécution dans le créneau courant et
@@ -69,12 +69,6 @@ export const MAIL_NIGHTS: readonly {
   { night: 1, minutes: MAIL_PASS_MINUTES, itemsSaved: 37, sourceBytes: 3_447_000_000 },
   { night: 0, minutes: MAIL_PASS_MINUTES, itemsSaved: 52, sourceBytes: 3_448_000_000 },
 ];
-
-/** Fin de la réussite de « Boîtes mail, quotidien » de la nuit `night` (0, 1 ou 2) : un instantané mail. */
-export function mailBackupAt(clock: NightClock, night: number): number {
-  const run = MAIL_NIGHTS.find((r) => r.night === night && !r.error && !r.second);
-  return clock(night, MAIL_PASS) + (run?.minutes ?? MAIL_PASS_MINUTES) * 60_000;
-}
 
 /**
  * Passages de « Boîte direction, quotidien » à ses créneaux : réussite la nuit 2, puis deux échecs
