@@ -15,6 +15,9 @@ Microsoft 365, avec des données qui ne sont celles d'aucun tenant.
 - Le démarrage est refusé si une variable de stockage réel est présente, ou si la base des comptes
   contient un compte autre que ceux de démonstration : leurs mots de passe sont publics.
 - `/api/health` annonce `demo: true` ; l'interface affiche un bandeau sur tous ses écrans.
+- L'historique semé respecte les règles que l'écran affiche (issue #728, ADR 0017) : les
+  exécutions des plans de nuit tombent entre 22 h et 6 h, heure du serveur, et ne se chevauchent
+  jamais. Le faux SDK date ses sauvegardes aux mêmes heures (`apps/server/src/demo-nights.ts`).
 - Dépendance de développement `@playwright/test` (accord du PM, 2026-11-16) : captures
   (`e2e/screens.mjs`, `pnpm run captures`) et tests de navigateur (`pnpm run test:e2e`).
   `BACKUP365_CHROMIUM` désigne un Chromium existant ; sinon Playwright utilise le sien.
