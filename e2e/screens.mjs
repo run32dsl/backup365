@@ -1718,8 +1718,8 @@ export const SCREENS = [
     },
   },
   {
-    // Section « Conservation » (issues #79, #698) : le premier plan de la démo (90 jours) a un
-    // instantané mail de 120 jours ; rien n'est supprimé.
+    // Section « Conservation » (issues #79, #698, #736) : chaque point compté est une réussite
+    // visible dans Activités ; aucune ne dépasse la durée des plans de la démo, rien n'est supprimé.
     name: 'plans-conservation-simulation',
     hash: '#/plans',
     role: 'admin',
