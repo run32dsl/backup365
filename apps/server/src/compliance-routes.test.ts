@@ -370,6 +370,13 @@ describe('dossier de conformité : briques', () => {
       accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*', count: 1 })
         ?.what,
     ).toBe('Recherche de mails (1 résultat) · toutes les boîtes');
+    // Sans cible (boîte filtrée non indexée), la recherche n'est pas « toutes les boîtes » (#712).
+    expect(accessRow({ ...e, action: 'list.view', resource: 'mail.search', count: 0 })?.what).toBe(
+      'Recherche de mails (0 résultat) · boîte non renseignée',
+    );
+    expect(
+      accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*scope' })?.what,
+    ).toBe('Recherche de mails · ses boîtes autorisées');
     // Champs techniques sans motif saisi : rien n'est repris.
     expect(
       accessRow({

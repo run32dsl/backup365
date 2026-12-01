@@ -2,6 +2,7 @@ import type { DriveSnapshot, SiteEntry, SiteScope, SiteScopeSummary } from '@bac
 import { API_ERRORS } from '../apiError.js';
 import type { Loaded } from '../onedrive.js';
 import { UNREACHABLE } from '../session.js';
+import { sharedRead } from '../sharedRead.js';
 import { SHAREPOINT_MESSAGES as T, type Site, type SiteJob } from './model.js';
 
 const SERVER_MESSAGES: Record<string, string> = {
@@ -15,22 +16,21 @@ const SERVER_MESSAGES: Record<string, string> = {
   empty_scope: T.emptyScope,
 };
 
-async function load<T>(
-  url: string,
-  pick: (body: never) => T,
-  fetchFn: typeof fetch,
-): Promise<Loaded<T>> {
-  try {
-    const res = await fetchFn(url);
-    if (res.ok) return { status: 'ok', data: pick((await res.json()) as never) };
-    const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
-    if (res.status === 503 && body?.error === 'catalog_unavailable')
-      return { status: 'unconfigured' };
-    if (res.status === 503 && body?.error === 'no_backup_found') return { status: 'no_backup' };
-    return { status: 'error' };
-  } catch {
-    return { status: 'error' };
-  }
+/** Lecture consignée ; partagée tant qu'elle est en cours (une seule entrée d'audit). */
+function load<T>(url: string, pick: (body: never) => T, fetchFn: typeof fetch): Promise<Loaded<T>> {
+  return sharedRead(url, async (): Promise<Loaded<T>> => {
+    try {
+      const res = await fetchFn(url);
+      if (res.ok) return { status: 'ok', data: pick((await res.json()) as never) };
+      const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+      if (res.status === 503 && body?.error === 'catalog_unavailable')
+        return { status: 'unconfigured' };
+      if (res.status === 503 && body?.error === 'no_backup_found') return { status: 'no_backup' };
+      return { status: 'error' };
+    } catch {
+      return { status: 'error' };
+    }
+  });
 }
 
 const site = (id: string): string => `/api/sharepoint/${encodeURIComponent(id)}`;

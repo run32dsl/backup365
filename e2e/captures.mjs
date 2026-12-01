@@ -21,15 +21,25 @@ if (process.env['BACKUP365_SKIP_BUILD'] !== '1') {
 }
 mkdirSync(outDir, { recursive: true });
 
-// Un serveur par version affichée : « dev » (sans commit) et, pour les écrans qui le demandent,
-// celle d'une image construite. Lancés ensemble : l'attente des plans ne s'additionne pas.
-const commits = [...new Set(SCREENS.map((screen) => screen.buildCommit))];
+// Un serveur par version affichée (« dev » sans commit, ou celle d'une image construite) et par
+// largeur. Chaque écran rejoue ses actions à chaque largeur : sur un serveur partagé, le journal
+// d'audit et le dossier de conformité inscriraient chaque recherche ou ouverture de fiche une fois
+// par largeur (#712). Lancés ensemble : l'attente des plans ne s'additionne pas.
+const widthsOf = (screen) => [...WIDTHS, ...(screen.extraWidths ?? [])];
+const serverKey = (buildCommit, width) => `${buildCommit ?? 'dev'}@${width}`;
+const targets = new Map();
+for (const screen of SCREENS) {
+  for (const width of widthsOf(screen)) {
+    targets.set(serverKey(screen.buildCommit, width), screen.buildCommit);
+  }
+}
+const keys = [...targets.keys()];
 const started = await Promise.allSettled(
-  commits.map((buildCommit) => startDemoServer({ settled: true, buildCommit })),
+  keys.map((key) => startDemoServer({ settled: true, buildCommit: targets.get(key) })),
 );
 const servers = new Map();
 started.forEach((result, i) => {
-  if (result.status === 'fulfilled') servers.set(commits[i], result.value);
+  if (result.status === 'fulfilled') servers.set(keys[i], result.value);
 });
 const stopServers = () => Promise.all([...servers.values()].map((server) => server.stop()));
 const failed = started.find((result) => result.status === 'rejected');
@@ -42,8 +52,8 @@ let browser;
 try {
   browser = await chromium.launch(launchOptions(process.env, lang));
   for (const screen of SCREENS) {
-    const server = servers.get(screen.buildCommit);
-    for (const width of [...WIDTHS, ...(screen.extraWidths ?? [])]) {
+    for (const width of widthsOf(screen)) {
+      const server = servers.get(serverKey(screen.buildCommit, width));
       const context = await browser.newContext({
         viewport: { width, height: 800 },
         baseURL: server.baseURL,

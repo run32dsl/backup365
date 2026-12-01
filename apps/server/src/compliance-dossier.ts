@@ -131,6 +131,18 @@ const elements = (n: number | undefined) => (n === undefined ? '' : ` (${plural(
 type Described = { kind: AccessKind; what: string; reason?: string | undefined };
 
 /**
+ * Périmètre d'une recherche de mails (search-routes.ts) : `*` toutes les boîtes, `*scope` celles
+ * d'un opérateur limité, une boîte indexée, ou rien (filtre sur une boîte non indexée, entrée
+ * ancienne). Sans cible, la boîte n'est pas connue : écrire « toutes les boîtes » ferait passer
+ * deux recherches différentes pour un doublon (#712).
+ */
+function searchScope(target: string | undefined): string {
+  if (target === '*') return 'toutes les boîtes';
+  if (target === '*scope') return 'ses boîtes autorisées';
+  return target ? `boîte ${target}` : 'boîte non renseignée';
+}
+
+/**
  * Liste autorisée : chaque couple action et ressource retenu est décrit champ par champ. Toute
  * autre entrée (connexion, réglage, consultation du journal) est écartée. Les chemins de fichier,
  * les objets de mail et les critères de recherche ne sont jamais repris.
@@ -150,7 +162,7 @@ function describe(e: AuditEntry, sites: ReadonlyMap<string, string>): Described 
     case 'list.view mail.search':
       return {
         kind: 'consultation',
-        what: `Recherche de mails${results(e.count)} · ${source ? box : 'toutes les boîtes'}`,
+        what: `Recherche de mails${results(e.count)} · ${searchScope(e.target)}`,
       };
     case 'list.view mail.search.all':
       // La cible porte les critères saisis (ADR 0026) : jamais reprise.
