@@ -311,18 +311,26 @@ export interface DemoMailRun {
   finishedAt: string;
 }
 
-/** Réussites de messagerie enregistrées pour une boîte, d'où le faux SDK tire ses instantanés. */
-export type DemoMailRuns = (mailboxId: string) => readonly DemoMailRun[];
+/**
+ * Réussites de messagerie enregistrées pour une boîte, d'où le faux SDK tire ses instantanés ;
+ * `undefined` si aucun plan de messagerie ne couvre la boîte.
+ */
+export type DemoMailRuns = (mailboxId: string) => readonly DemoMailRun[] | undefined;
 
 /**
  * Réussites, avec point de restauration, des plans qui sauvegardent la messagerie, lues dans le
  * magasin des plans : les exécutions semées et celles que la console lance ensuite (#730).
  */
 export function demoMailRuns(plans: Pick<SqlitePlanStore, 'list' | 'listRuns'>): DemoMailRuns {
-  return (mailboxId) =>
-    plans
+  return (mailboxId) => {
+    const covering = plans
       .list()
-      .filter((p) => p.dataTypes.includes('mail'))
+      .filter(
+        (p) =>
+          p.dataTypes.includes('mail') && (p.scope === 'all' || p.selection.includes(mailboxId)),
+      );
+    if (covering.length === 0) return undefined;
+    return covering
       .flatMap((p) => plans.listRuns(p.id, 10_000))
       .flatMap((r) =>
         r.itemId === mailboxId &&
@@ -332,20 +340,21 @@ export function demoMailRuns(plans: Pick<SqlitePlanStore, 'list' | 'listRuns'>):
           ? [{ runId: r.id, finishedAt: r.finishedAt }]
           : [],
       );
+  };
 }
 
-/** Âge de l'instantané mail antérieur à tout l'historique des exécutions (issue #79). */
+/** Âge de l'instantané mail d'une boîte qu'aucun plan de messagerie ne couvre (issue #79). */
 const PRE_HISTORY_DAYS = 120;
 
 /**
  * Faux SDK Atlas : un instantané mail par réussite d'un plan de messagerie sur la boîte, daté de
- * la fin de l'exécution, plus un instantané antérieur à l'historique ; un instantané OneDrive
+ * la fin de l'exécution, ou un instantané ancien si aucun plan ne la couvre ; un instantané OneDrive
  * (périmé pour une boîte, ce qui allume une alerte sur le tableau de bord) et quelques sites
  * SharePoint. Aucun accès réseau ni disque.
  */
 export function createDemoHandle(
   now: number = Date.now(),
-  mailRuns: DemoMailRuns = () => [],
+  mailRuns: DemoMailRuns = () => undefined,
 ): AtlasHandle {
   const mailboxIndex = (snapshotId: string) => {
     const index = Number(/^snap-mail-(\d+)-/.exec(snapshotId)?.[1]) - 1;
@@ -353,23 +362,25 @@ export function createDemoHandle(
   };
   const clock = demoNights(now);
   // Seule une réussite d'un plan qui couvre la boîte crée un instantané : la page Sources date
-  // chaque boîte par le début d'une exécution d'Activités (#730). L'instantané vieux de 120 jours,
-  // antérieur à l'historique, dépasse la durée de conservation du premier plan semé (90 jours) :
-  // la simulation de conservation a quelque chose à montrer (issue #79).
+  // chaque boîte par le début d'une exécution d'Activités (#730), et « Conservation » ne compte
+  // que des points qu'Activités montre (#736). Une boîte qu'aucun plan de messagerie ne couvre
+  // garde un instantané ancien, hors de toute conservation, pour avoir ses mails à indexer.
   const completeSince = clock(1, MAIL_PASS);
   const mailSnapshots = (i: number) => {
-    const runs = mailRuns(DEMO_MAILBOXES[i]!.id)
-      .map((r) => ({ id: `run${r.runId}`, at: Date.parse(r.finishedAt) }))
-      .filter((s) => !Number.isNaN(s.at));
-    const all = [...runs, { id: '0', at: now - PRE_HISTORY_DAYS * 24 * HOUR }].sort(
-      (a, b) => b.at - a.at,
-    );
-    // Les sauvegardes d'avant la veille n'ont que les deux tiers des mails ; celle d'avant
-    // l'historique est complète : chaque boîte a tous ses mails à indexer, même sans plan.
+    const runs = mailRuns(DEMO_MAILBOXES[i]!.id);
+    const all = (
+      runs === undefined
+        ? [{ id: '0', at: now - PRE_HISTORY_DAYS * 24 * HOUR }]
+        : runs
+            .map((r) => ({ id: `run${r.runId}`, at: Date.parse(r.finishedAt) }))
+            .filter((s) => !Number.isNaN(s.at))
+    ).sort((a, b) => b.at - a.at);
+    // Les sauvegardes d'avant la veille de la première boîte, à l'historique long, n'ont que les
+    // deux tiers des mails ; les autres boîtes sont complètes et ont tous leurs mails à indexer.
     return all.map((s) => ({
       snapshotId: `snap-mail-${i + 1}-${s.id}`,
       at: s.at,
-      complete: s.id === '0' || s.at >= completeSince,
+      complete: s.id === '0' || i !== 0 || s.at >= completeSince,
       totalSizeBytes: (s.id === '0' ? 1_850_000_000 : 42_000_000) + i * 7_000_000,
     }));
   };

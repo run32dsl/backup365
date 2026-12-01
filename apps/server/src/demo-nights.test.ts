@@ -91,18 +91,27 @@ describe('nuits de la démo (issue #728)', () => {
       expect(mail[0]!.createdAt.getTime()).toBe(lastMail);
       for (const s of mail.slice(0, 3)) expect(atNight(s.createdAt.getTime())).toBe(true);
 
-      // Aucun instantané mail sans réussite, à cette heure, d'un plan de messagerie qui couvre la
-      // boîte (#730) ; seul celui d'avant tout l'historique des exécutions fait exception (#79).
-      const firstRun = Math.min(...runs.map((r) => r.start));
+      // Chaque instantané d'une boîte couverte par un plan de messagerie vient d'une réussite de ce
+      // plan, commencée avant et terminée après lui (#730) : « Conservation » ne compte que des
+      // points qu'Activités montre (#736). Seules les boîtes sans plan gardent un instantané ancien.
       for (const mailbox of DEMO_MAILBOXES) {
         const snapshots = await handle.outlook.listSnapshots(mailbox.id);
-        const backedUp = snapshots.filter((s) => s.createdAt.getTime() >= firstRun);
-        expect(snapshots.length - backedUp.length).toBe(1);
-        for (const s of backedUp) {
+        const covering = plans
+          .list()
+          .filter(
+            (p) =>
+              p.dataTypes.includes('mail') &&
+              (p.scope === 'all' || p.selection.includes(mailbox.id)),
+          );
+        if (covering.length === 0) {
+          expect(snapshots).toHaveLength(1);
+          continue;
+        }
+        for (const s of snapshots) {
           const at = s.createdAt.getTime();
           const producer = runs.find(
             (r) =>
-              r.plan.dataTypes.includes('mail') &&
+              covering.some((p) => p.id === r.planId) &&
               r.itemId === mailbox.id &&
               r.status === 'success' &&
               r.start <= at &&
@@ -115,7 +124,7 @@ describe('nuits de la démo (issue #728)', () => {
       const mailOf = async (i: number) =>
         (await handle.outlook.listSnapshots(DEMO_MAILBOXES[i]!.id)).length;
       expect(await mailOf(0)).toBeGreaterThan(1);
-      expect(await mailOf(1)).toBe(2);
+      expect(await mailOf(1)).toBe(1);
       for (const i of [2, 3, 4]) expect(await mailOf(i)).toBe(1);
     },
   );
@@ -138,22 +147,27 @@ describe('nuits de la démo (issue #728)', () => {
     });
     const started = new Date(now + 41 * MINUTE).toISOString();
     const finished = new Date(now + 42 * MINUTE).toISOString();
-    const [before] = await handle.outlook.listSnapshots(sophie);
     const objects = async (id: string) =>
       ((await handle.outlook.getSnapshotDetail(id)) as { totalObjects: number }).totalObjects;
-    expect(await objects(before!.snapshotId)).toBe(25);
+    // Couverte par un plan, la boîte n'a plus que les points de ses réussites (#736) : aucun.
+    expect(await handle.outlook.listSnapshots(sophie)).toHaveLength(0);
     // Une réussite sans point de restauration ne crée rien.
     const empty = plans.startRun(all.id, sophie, new Date(now + 21 * MINUTE).toISOString())!;
     plans.finishRun(empty, 'success', new Date(now + 22 * MINUTE).toISOString(), undefined, {
       noSnapshotReason: 'no_content',
     });
-    expect(await handle.outlook.listSnapshots(sophie)).toHaveLength(1);
+    expect(await handle.outlook.listSnapshots(sophie)).toHaveLength(0);
+    const claire = DEMO_MAILBOXES[0]!.id;
+    const [before] = await handle.outlook.listSnapshots(claire);
     const run = plans.startRun(all.id, sophie, started)!;
     plans.finishRun(run, 'success', finished);
-    const [latest, older] = await handle.outlook.listSnapshots(sophie);
+    const [latest] = await handle.outlook.listSnapshots(sophie);
     expect(latest!.createdAt.toISOString()).toBe(finished);
     expect(await objects(latest!.snapshotId)).toBe(25);
     // Un instantané garde son contenu quand une sauvegarde s'y ajoute.
+    const claireRun = plans.startRun(all.id, claire, started)!;
+    plans.finishRun(claireRun, 'success', finished);
+    const [, older] = await handle.outlook.listSnapshots(claire);
     expect(older!.snapshotId).toBe(before!.snapshotId);
     expect(await objects(older!.snapshotId)).toBe(25);
   });
