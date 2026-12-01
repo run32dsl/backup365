@@ -260,24 +260,28 @@ const DEMO_SOURCES = [
   'site-projet-atelier',
 ];
 
+/** Seuil de retard de la démo (`DEFAULT_MAX_AGE_HOURS`). */
+const LATE_AFTER_HOURS = 26;
+
 /**
- * Un état de l'accueil, décrit une fois : `GET /api/overview`, `/api/plans` et `/api/runs` en
- * sont tous tirés, avec les règles du serveur (`overview-routes.ts`), pour que les trois cartes
- * et les blocs du dessous disent la même chose (#578).
+ * Un état de l'accueil, décrit une fois : `GET /api/overview`, `/api/plans`, `/api/runs` et les
+ * lignes de `/api/status` en sont tous tirés, avec les règles du serveur (`overview-routes.ts`),
+ * pour que les trois cartes et les blocs du dessous disent la même chose (#578, #734).
  *
  * - `plans` : `{ name, dataTypes, state, rpoHours?, queued? }`, `state` au sens de la liste
- *   (`compliant`, `late`, `failed`) ;
- * - `runs` : `{ plan, minutesAgo, result, sources? }`, dans n'importe quel ordre ; une
- *   exécution terminée dure 40 secondes, dans la même minute que son début ;
- * - `lateBackups` : sauvegardes en retard de la carte « Sauvegarde ».
+ *   (`compliant`, `late`, `failed`) ; chaque plan couvre tout le tenant pour ses services ;
+ * - `runs` : `{ plan, minutesAgo, result, sources?, skipped? }`, dans n'importe quel ordre ; une
+ *   exécution terminée dure 40 secondes, dans la même minute que son début. `skipped` : sources
+ *   (`DEMO_SOURCES`) qu'une réussite a laissées sans sauvegarde ;
+ * - les sauvegardes en retard de la carte « Sauvegarde » ne se déclarent pas : comme sur le
+ *   serveur (`lateBackups`), ce sont les sources dont la dernière réussite a plus de 26 h.
  *
- * @param {import('@playwright/test').Page} page
- * @param {{ plans: object[], runs: object[], lateBackups?: object[] }} scenario
+ * @param {{ plans: object[], runs: object[] }} scenario
+ * @param {object} real plan de la démo, modèle des plans simulés
+ * @param {number} now
  */
-async function homeAs(page, { plans, runs, lateBackups = [] }) {
-  const { items: real } = await (await page.request.get('/api/plans')).json();
-  if (!real[0]) throw new Error('homeAs : la démo doit avoir un plan, modèle des plans simulés');
-  const minute = Math.floor(Date.now() / 60_000) * 60_000;
+export function homeScenario({ plans, runs }, real, now) {
+  const minute = Math.floor(now / 60_000) * 60_000;
   const at = (minutesAgo, seconds) => new Date(minute - minutesAgo * 60_000 + seconds * 1000);
   const recentFirst = [...runs].sort((a, b) => a.minutesAgo - b.minutesAgo);
   const runItems = recentFirst.flatMap((r, i) => {
@@ -313,11 +317,14 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
     const own = runsOf(p.name);
     const success = own.find((r) => r.result === 'success');
     return {
-      ...real[0],
+      ...real,
       id: `plan-${i}`,
       name: p.name,
       // Le plan de démo copié exige le verrouillage (#652) : pas ici, l'avertissement a sa capture.
       requireLock: false,
+      // Tout le tenant : la note « 1 source sur 8 » compte les sources de ses services (#734).
+      scope: 'all',
+      selection: undefined,
       dataTypes: p.dataTypes,
       rpoHours: p.rpoHours ?? 24,
       compliance: {
@@ -338,6 +345,39 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
         : null,
     };
   });
+  // Lignes d'État des sources : une par source et service qu'une exécution a traités, datée de sa
+  // dernière réussite qui ne l'a pas laissée de côté (`skipped`).
+  const saved = new Map();
+  for (const r of recentFirst) {
+    const { dataTypes } = plans.find((p) => p.name === r.plan);
+    // Une ligne par service : un utilisateur a sa boîte et son OneDrive, un site son SharePoint.
+    const userWorkloads = ['mail', 'onedrive'].filter((w) => dataTypes.includes(w));
+    for (const id of DEMO_SOURCES.slice(0, r.sources ?? 1)) {
+      const site = id.startsWith('site-');
+      const ok = r.result === 'success' && !(r.skipped ?? []).includes(id);
+      for (const workload of site ? ['sharepoint'] : userWorkloads) {
+        const key = `${workload}:${id}`;
+        if (saved.get(key)?.lastSnapshotAt) continue;
+        saved.set(key, {
+          kind: site ? 'site' : 'mailbox',
+          sourceId: id,
+          displayName: id,
+          workload,
+          lastSnapshotAt: ok ? at(r.minutesAgo, 45).toISOString() : null,
+          lastBackupStartedAt: ok ? at(r.minutesAgo, 5).toISOString() : null,
+        });
+      }
+    }
+  }
+  const rows = [...saved.values()].map((r) => {
+    const age = r.lastSnapshotAt && (now - Date.parse(r.lastSnapshotAt)) / 3_600_000;
+    const state = !r.lastSnapshotAt ? 'missing' : age > LATE_AFTER_HOURS ? 'stale' : 'ok';
+    return { ...r, ageHours: r.lastSnapshotAt ? Math.floor(age) : null, state };
+  });
+  // Comme `lateBackups` du serveur : les lignes `stale`, rattachées au service de « Sources ».
+  const lateBackups = rows
+    .filter((r) => r.state === 'stale')
+    .map((r) => ({ service: r.workload, name: r.displayName, lastSnapshotAt: r.lastSnapshotAt }));
   const lastSuccess = runItems.find((r) => r.result === 'success');
   const failures = latests
     .filter((r) => r?.result === 'failed')
@@ -368,7 +408,40 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
     lastFailure: failures[0] ? { plan: failures[0].planName, at: failures[0].finishedAt } : null,
     lateBackups,
   };
+  const status = {
+    generatedAt: new Date(now).toISOString(),
+    maxAgeHours: LATE_AFTER_HOURS,
+    alertCount: rows.filter((r) => r.state !== 'ok').length,
+    rows,
+  };
+  return { overview, items, runItems, status };
+}
+
+/**
+ * Simule l'accueil d'un scénario (`homeScenario`) et recharge la page.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {{ plans: object[], runs: object[] }} scenario
+ */
+async function homeAs(page, scenario) {
+  const { items: real } = await (await page.request.get('/api/plans')).json();
+  if (!real[0]) throw new Error('homeAs : la démo doit avoir un plan, modèle des plans simulés');
+  const { overview, items, runItems, status } = homeScenario(scenario, real[0], Date.now());
   await page.route('**/api/overview', (route) => route.fulfill({ status: 200, json: overview }));
+  // Les lignes des services des plans simulés viennent du scénario ; les autres lignes et le
+  // stockage restent ceux de la démo (les tuiles « Couverture du tenant » d'un service sans plan).
+  const services = new Set(scenario.plans.flatMap((p) => p.dataTypes));
+  await page.route('**/api/status', async (route) => {
+    const response = await route.fetch();
+    const demo = await response.json();
+    const kept = demo.rows.filter(
+      (r) => !services.has(r.kind === 'site' ? 'sharepoint' : r.workload),
+    );
+    const rows = [...kept, ...status.rows];
+    const alertCount = rows.filter((r) => r.state !== 'ok').length;
+    const json = { ...demo, ...status, rows, alertCount };
+    await route.fulfill({ response, json });
+  });
   await page.route(/\/api\/plans$/, (route) => route.fulfill({ status: 200, json: { items } }));
   await page.route(/\/api\/runs(\?|$)/, (route) =>
     route.fulfill({ status: 200, json: { items: runItems, limit: 20 } }),
@@ -427,6 +500,30 @@ const RESTORE_UNAVAILABLE = 'Restauration impossible pour l’instant';
 /** Plans de l'accueil simulé : ce que chacun protège. */
 const MAIL_PLAN = { name: 'Boîtes mail, quotidien', dataTypes: ['mail'] };
 const FILES_PLAN = { name: 'Fichiers, quotidien', dataTypes: ['onedrive', 'sharepoint'] };
+/**
+ * Accueil « une sauvegarde OneDrive en retard » (#734) : la nuit dernière, le plan des fichiers a
+ * réussi sans paul.moreau, sauvegardé pour la dernière fois il y a 3 jours. Vérifié sans
+ * navigateur par `accueil-scenario.spec.ts`.
+ */
+export const LATE_HOME = {
+  plans: [
+    { ...MAIL_PLAN, state: 'compliant' },
+    { ...FILES_PLAN, state: 'late' },
+  ],
+  runs: [
+    { plan: MAIL_PLAN.name, minutesAgo: 200, result: 'success', sources: 5 },
+    {
+      plan: FILES_PLAN.name,
+      minutesAgo: 300,
+      result: 'success',
+      sources: 8,
+      skipped: ['paul.moreau@exemple.fr'],
+    },
+    { plan: MAIL_PLAN.name, minutesAgo: 1620, result: 'success', sources: 5 },
+    { plan: FILES_PLAN.name, minutesAgo: 4320, result: 'success', sources: 8 },
+  ],
+};
+
 const DIRECTION_PLAN = {
   name: 'Boîte direction, toutes les 4 h',
   dataTypes: ['mail'],
@@ -715,25 +812,9 @@ export const SCREENS = [
     hash: '#/',
     role: 'admin',
     prepare: async (page) => {
-      await homeAs(page, {
-        plans: [
-          { ...MAIL_PLAN, state: 'compliant' },
-          { ...FILES_PLAN, state: 'late' },
-        ],
-        runs: [
-          { plan: MAIL_PLAN.name, minutesAgo: 200, result: 'success', sources: 5 },
-          { plan: MAIL_PLAN.name, minutesAgo: 1620, result: 'success', sources: 5 },
-          { plan: FILES_PLAN.name, minutesAgo: 4320, result: 'success', sources: 8 },
-        ],
-        lateBackups: [
-          {
-            service: 'onedrive',
-            name: 'paul.moreau@exemple.fr',
-            lastSnapshotAt: new Date(Date.now() - 72 * 3_600_000).toISOString(),
-          },
-        ],
-      });
+      await homeAs(page, LATE_HOME);
       await page.getByText('1 sauvegarde en retard').waitFor();
+      await page.getByText('1 source sur 8 non sauvegardée').waitFor();
     },
   },
   {
