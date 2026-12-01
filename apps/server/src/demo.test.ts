@@ -1,8 +1,10 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { isRoutineAuditEntry } from '@backup365/core';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ACCESS_ACTIONS, accessRow } from './compliance-dossier.js';
 import {
   DEMO_ACCOUNTS,
   DEMO_DOMAIN,
@@ -196,6 +198,24 @@ describe('journal de démonstration', () => {
     const times = events.map((e) => e.at);
     expect(times).toEqual([...times].sort());
     expect(demoAuditEvents(Date.now()).some((e) => e.action === 'plan.run')).toBe(false);
+  });
+
+  it('compte au dossier de conformité chaque accès que le journal affiche (#722)', () => {
+    const events = demoAuditEvents(Date.UTC(2026, 10, 27, 12), 'plan-uuid');
+    const entries = events.map((e, i) => ({ ...e, seq: i + 1, previousHash: '', hash: '' }));
+    // Accès que la vue par défaut du journal affiche : consultations, exports, restaurations.
+    const shown = entries.filter(
+      (e) => (ACCESS_ACTIONS as readonly string[]).includes(e.action) && !isRoutineAuditEntry(e),
+    );
+    const rows = entries.map((e) => accessRow(e)).filter((r) => r !== null);
+    expect(rows.map((r) => r.seq)).toEqual(shown.map((e) => e.seq));
+    // Consultation d'une liste sans service ni boîte : listée, avec « boîte non identifiée ».
+    const unscoped = shown.find((e) => e.resource === 'mail.search' && e.target === undefined);
+    expect(rows.find((r) => r.seq === unscoped?.seq)).toMatchObject({
+      actor: 'operateur-demo',
+      kind: 'consultation',
+      what: 'Recherche de mails (5 résultats) · boîte non identifiée',
+    });
   });
 
   it('date ses entrées sur plusieurs jours, jamais deux à la même minute', () => {
