@@ -76,7 +76,10 @@ SharePoint sauvegardés. Teams est hors périmètre (issue #34) : le SDK 6.2.0 n
   `unconfigured`, la seule phrase « Aucun plan… » ; `pending`, pas de tuile et seulement une
   exécution en cours ; connexion Microsoft 365 à configurer, ni échéance ni lancement. Les
   captures simulent `overview`, `plans` et `runs` à partir d'un même scénario (`homeAs` dans
-  `e2e/screens.mjs`), avec les règles du serveur ; les tuiles restent celles du catalogue de démo.
+  `e2e/screens.mjs`), avec les règles du serveur. Depuis #734, il donne aussi les lignes de
+  `GET /api/status` des services de ses plans, dont sont déduites, comme sur le serveur, les
+  sauvegardes en retard de la carte « Sauvegarde » ; les autres lignes, et les tuiles des services
+  sans plan simulé, restent celles du catalogue de démo.
 - Issue #600 : `plans.waiting` compte les plans sans aucune exécution terminée (jamais lancés, ou
   première exécution en cours) ; ils ne sont comptés ni à jour, ni en retard, ni en échec. Quand
   tous les plans attendent, la carte « Plans » porte la pastille « En attente » de la carte
