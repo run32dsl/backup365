@@ -534,21 +534,36 @@ th {
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
   }
-  /* Quatre onglets et plus (Réglages) : passer à la ligne plutôt que couper le dernier. */
+  /* Une seule rangée : jusqu'à 3 entrées, des colonnes de même largeur dont le libellé passe à
+     la ligne ; au-delà (Réglages), une rangée qui défile, libellés sur une ligne. */
   .subnav ul {
-    flex-wrap: wrap;
-  }
-  .subnav li {
-    flex: 1 1 auto;
-    min-width: min-content;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
   }
   .subnav a {
     box-sizing: border-box;
     width: 100%;
+    height: 100%;
     justify-content: center;
     padding: 0 var(--space-2);
     white-space: normal;
     text-align: center;
+  }
+  /* La rangée va jusqu'au bord de l'écran et ses entrées se touchent : l'entrée suivante
+     dépasse, coupée, pour montrer qu'on peut faire défiler. */
+  .subnav-scroll {
+    margin-right: calc(-1 * var(--space-3));
+  }
+  .subnav-scroll ul {
+    display: flex;
+    gap: 0;
+  }
+  .subnav-scroll li {
+    flex: 0 0 auto;
+  }
+  .subnav-scroll a {
+    white-space: nowrap;
   }
   .sidebar {
     border-right: 0;
