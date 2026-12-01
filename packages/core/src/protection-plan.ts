@@ -388,12 +388,21 @@ export interface SourceFailure {
    * exécution (une exécution est datée par son début sur tous les écrans) ; absent sinon.
    */
   coveredBy?: { plan: string; at: string };
+  /**
+   * Exécution réussie d'un autre plan couvrant la source, commencée après l'échec : la source a
+   * été sauvegardée ensuite et son état suit cette sauvegarde (#718) ; absent sinon.
+   */
+  backedUpAfter?: { plan: string; at: string };
 }
 
 /**
  * Rattache à chaque source l'échec du plan qui la couvre quand la dernière exécution terminée de
  * ce plan a échoué (le plus récent si plusieurs), et l'autre plan qui la sauvegarde avec succès.
- * Une source couverte par un plan en échec n'est jamais « à jour » : le champ `failure` fait foi.
+ * L'état d'une source suit sa sauvegarde la plus récente (#718) : une réussite commencée après
+ * l'échec la date (`backedUpAfter`, `lastBackupStartedAt`). Sinon la source est en échec, datée
+ * par sa dernière réussite, ou sans date (`lastBackupStartedAt: null`) quand son point de
+ * restauration n'a été daté par aucune réussite et tombe dans une exécution en échec : une
+ * exécution en échec ne date jamais une sauvegarde.
  */
 export function annotateFailures(
   rows: readonly StatusRow[],
@@ -406,8 +415,9 @@ export function annotateFailures(
   }[],
   runsOf: (planId: string) => readonly PlanRun[],
 ): StatusRow[] {
+  const all = new Map(plans.map((p) => [p.id, runsOf(p.id)] as const));
   const finished = (planId: string): PlanRun | undefined =>
-    runsOf(planId)
+    (all.get(planId) ?? [])
       .filter((r) => r.status !== 'running' && !Number.isNaN(Date.parse(r.startedAt)))
       .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
   const last = new Map(plans.map((p) => [p.id, finished(p.id)] as const));
@@ -429,8 +439,50 @@ export function annotateFailures(
           : [];
       })
       .sort((a, b) => ms(b.run) - ms(a.run))[0];
+    // Exécutions qui portent sur la source, tous plans couvrants confondus.
+    const own = covering.flatMap((p) =>
+      (all.get(p.id) ?? [])
+        .filter(
+          (r) =>
+            (r.itemId === undefined || r.itemId === row.sourceId) &&
+            !Number.isNaN(Date.parse(r.startedAt)),
+        )
+        .map((run) => ({ p, run })),
+    );
+    const latestSuccess = own
+      .filter(
+        ({ run }) =>
+          run.status === 'success' &&
+          run.finishedAt !== null &&
+          (run.noSnapshotReason ?? null) === null,
+      )
+      .sort((a, b) => Date.parse(b.run.startedAt) - Date.parse(a.run.startedAt))[0];
+    const after =
+      latestSuccess !== undefined &&
+      latestSuccess.p.id !== failed.p.id &&
+      // Commencée après la fin de l'échec, l'heure que la note affiche.
+      Date.parse(latestSuccess.run.startedAt) > ms(failed.run)
+        ? latestSuccess
+        : undefined;
+    // Un point de restauration qu'aucune réussite n'a daté et qui tombe dans une exécution en
+    // échec n'a pas l'heure d'une sauvegarde.
+    const snapshot = row.lastSnapshotAt === null ? Number.NaN : Date.parse(row.lastSnapshotAt);
+    const inFailedRun = own.some(
+      ({ run }) =>
+        run.status === 'failed' &&
+        Date.parse(run.startedAt) <= snapshot &&
+        snapshot <= Date.parse(run.finishedAt ?? run.startedAt),
+    );
+    const ownDate = row.lastBackupStartedAt ?? (inFailedRun ? null : row.lastSnapshotAt);
+    const date =
+      [ownDate, latestSuccess?.run.startedAt ?? null]
+        .filter((d): d is string => d !== null && !Number.isNaN(Date.parse(d)))
+        .sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
     return {
       ...row,
+      ...(date !== (row.lastBackupStartedAt ?? row.lastSnapshotAt) && {
+        lastBackupStartedAt: date,
+      }),
       failure: {
         planId: failed.p.id,
         plan: failed.p.name,
@@ -438,6 +490,7 @@ export function annotateFailures(
         ...(success && {
           coveredBy: { plan: success.p.name, at: success.run.startedAt },
         }),
+        ...(after && { backedUpAfter: { plan: after.p.name, at: after.run.startedAt } }),
       },
     };
   });

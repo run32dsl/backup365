@@ -208,7 +208,9 @@ export function lateSourcesNote(
   const unit = types.length === 1 && types[0] ? UNIT_NAMES[types[0]] : 'source';
   const count = `${plural(late.length, unit)} sur ${own.length} ${lateWord(wording, unit, late.length)}`;
   if (late.length > 1) return { text: count, seeSources: true };
-  const at = first.lastSnapshotAt ? dateTimeOf(first.lastSnapshotAt) : '';
+  // `lastBackupStartedAt: null` : aucune réussite à dater, jamais l'heure d'un échec (#718).
+  const last = first.lastBackupStartedAt === null ? null : first.lastSnapshotAt;
+  const at = last ? dateTimeOf(last) : '';
   return {
     text: keepDateTogether(
       `${count} : ${workloadLabel(first.workload)}, ${first.displayName}${at && `, dernière réussite le ${at} UTC`}`,

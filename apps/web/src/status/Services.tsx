@@ -1,5 +1,6 @@
 import {
   effectiveState,
+  isFailing,
   type BackupState,
   type PlanComplianceReport,
   type StatusReport,
@@ -149,7 +150,7 @@ function ServiceState({
     );
   }
   const cause = lateCause(service.service, rows);
-  const hasFailure = rows.some((r) => serviceOf(r) === service.service && r.failure);
+  const hasFailure = rows.some((r) => serviceOf(r) === service.service && isFailing(r));
   return (
     <div>
       <StateBadge state={service.state} />

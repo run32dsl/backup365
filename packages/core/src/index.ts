@@ -17,6 +17,7 @@ export {
   buildServiceSummaries,
   buildStatusReport,
   effectiveState,
+  isFailing,
   lateBackups,
   type BackupState,
   type LateBackup,

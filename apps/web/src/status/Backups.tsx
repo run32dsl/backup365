@@ -21,10 +21,19 @@ function contentLabel(r: Row): string {
   return r.kind === 'site' ? 'Site SharePoint' : workloadLabel(r.workload);
 }
 
+const SAVED_AFTER: Record<ReturnType<typeof serviceOf>, string> = {
+  mail: 'boîte sauvegardée',
+  onedrive: 'compte sauvegardé',
+  sharepoint: 'site sauvegardé',
+};
+
 /** Ligne secondaire d'une source dont un plan a échoué : le plan, la date, et qui la couvre. */
 export function failureNote(r: Row): string | undefined {
   if (!r.failure) return undefined;
   const head = `Plan « ${r.failure.plan} » : échec le ${dateTimeOf(r.failure.at)} UTC`;
+  // Sauvegardée après l'échec : la ligne est à jour, la note garde la trace de l'échec (#718).
+  const after = r.failure.backedUpAfter;
+  if (after) return `${head}, ${SAVED_AFTER[serviceOf(r)]} ensuite par « ${after.plan} ».`;
   const by = r.failure.coveredBy;
   return by ? `${head} · dernière réussite par « ${by.plan} » le ${dateTimeOf(by.at)} UTC` : head;
 }
