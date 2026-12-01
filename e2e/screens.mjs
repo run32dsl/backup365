@@ -1477,14 +1477,17 @@ export const SCREENS = [
     },
   },
   {
-    // Démo (#652) : le bucket a le verrouillage sans durée, rien n'est verrouillé ; conséquence et lien.
+    // Démo (#652) : le bucket a le verrouillage sans durée, rien n'est verrouillé ; conséquence et renvoi au guide dans l'alerte (#663).
     name: 'sources-verrouillage-sans-duree',
     hash: '#/sources',
     role: 'admin',
     prepare: async (page) => {
       await page.getByRole('heading', { name: 'Protection contre l’effacement' }).waitFor();
       await page.getByText('aucune durée n’est réglée').waitFor();
-      await page.getByText(/section «\s*Sauvegardes inaltérables\s*»/u).waitFor();
+      await page
+        .getByRole('status')
+        .getByText(/Prévenez l’exploitant du serveur/u)
+        .waitFor();
     },
   },
   {

@@ -2,7 +2,7 @@ import type { ObjectLock, StatusReport } from '@backup365/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PlanItem } from './plans.js';
-import { OBJECT_LOCK, unlockedPlans } from './status/ObjectLock.js';
+import { OBJECT_LOCK, ObjectLockSection, unlockedPlans } from './status/ObjectLock.js';
 import { StatusView } from './StatusView.js';
 import { HomeAlerts } from './StorageBlocked.js';
 
@@ -53,19 +53,30 @@ describe('Sources page: is the storage locking the backups? (#652)', () => {
     expect(text).not.toContain(OBJECT_LOCK.offTitle);
   });
 
-  it('points to the installation guide in every state, without jargon nor remote address', () => {
+  it('points to the guide inside the warning only, without file path, jargon nor address (#663)', () => {
     const states: (ObjectLock | null)[] = [
       { state: 'active', days: 30, mode: 'compliance' },
+      { state: 'active', days: 7, mode: 'governance' },
       { state: 'off' },
       { state: 'no_retention' },
       null,
     ];
     for (const lock of states) {
-      const text = storageText(lock);
-      expect(text).toContain('Sauvegardes inaltérables');
-      expect(text).toContain('docs/installation.md');
+      const html = renderToStaticMarkup(<ObjectLockSection lock={lock} />);
+      const text = html.replace(/<[^>]+>/gu, ' ');
+      expect(text).not.toContain('docs/installation.md');
       expect(text).not.toMatch(/https?:/u);
       expect(text).not.toMatch(JARGON);
+      const warning = lock?.state === 'off' || lock?.state === 'no_retention';
+      expect(text.includes('guide d’installation')).toBe(warning);
+      // Pas de paragraphe détaché : le renvoi est dans le corps de l'alerte, rien après elle.
+      expect(html).not.toContain('field-help');
+      if (warning) {
+        const body = html.split('class="alert-text">')[1]?.split('</span>')[0] ?? '';
+        expect(body).toContain(
+          'Prévenez l’exploitant du serveur : la marche à suivre est dans son guide d’installation, section «\xa0Sauvegardes inaltérables\xa0».',
+        );
+      }
     }
   });
 });

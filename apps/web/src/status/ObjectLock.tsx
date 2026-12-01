@@ -20,10 +20,10 @@ export const OBJECT_LOCK = {
   unknownLabel: 'Non vérifié',
   unknown: 'Le verrouillage des sauvegardes n’a pas encore pu être vérifié.',
   /**
-   * Renvoi à la documentation, en clair : la console n'écrit aucune adresse distante (CSP, test
-   * `delivery.test.ts`) et le guide est livré avec elle, dans `docs/installation.md`.
+   * Renvoi au guide, dans l'avertissement seulement (#663) : ni chemin de fichier ni adresse
+   * distante (CSP, test `delivery.test.ts`) ; l'exploitant a le guide livré avec la console.
    */
-  doc: 'Pour verrouiller les sauvegardes, l’exploitant du serveur suit le guide d’installation, section «\xa0Sauvegardes inaltérables\xa0» (docs/installation.md).',
+  doc: 'Prévenez l’exploitant du serveur : la marche à suivre est dans son guide d’installation, section «\xa0Sauvegardes inaltérables\xa0».',
   /** Accueil : un plan exige le verrouillage, le stockage ne l'offre pas. */
   requiredTitle: 'Sauvegardes sans protection contre l’effacement',
   required: (names: readonly string[]) =>
@@ -58,7 +58,8 @@ export function ObjectLockSection({ lock }: { lock: ObjectLock | null }) {
       )}
       {(lock?.state === 'off' || lock?.state === 'no_retention') && (
         <Alert tone="warning" title={OBJECT_LOCK.offTitle} role="status">
-          {lock.state === 'off' ? OBJECT_LOCK.off : OBJECT_LOCK.noRetention} {OBJECT_LOCK.risk}
+          {lock.state === 'off' ? OBJECT_LOCK.off : OBJECT_LOCK.noRetention} {OBJECT_LOCK.risk}{' '}
+          {OBJECT_LOCK.doc}
         </Alert>
       )}
       {lock === null && (
@@ -66,7 +67,6 @@ export function ObjectLockSection({ lock }: { lock: ObjectLock | null }) {
           <StatusPill status="pending" label={OBJECT_LOCK.unknownLabel} /> {OBJECT_LOCK.unknown}
         </p>
       )}
-      <p className="field-help">{OBJECT_LOCK.doc}</p>
     </>
   );
 }
