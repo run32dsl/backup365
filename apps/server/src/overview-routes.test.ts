@@ -152,7 +152,8 @@ describe('GET /api/overview', () => {
       queued: 0,
       failed: 0,
       late: 0,
-      waiting: 1,
+      // En cours prime : la première exécution n'est pas comptée deux fois (#738).
+      waiting: 0,
     });
   });
 
@@ -182,7 +183,7 @@ describe('GET /api/overview', () => {
     const body = (await app.inject({ method: 'GET', url: '/api/overview' })).json<Overview>();
     expect(body.plans).toEqual({
       total: 3,
-      operational: 3,
+      operational: 1,
       running: 1,
       queued: 1,
       failed: 0,
@@ -191,7 +192,60 @@ describe('GET /api/overview', () => {
     });
     expect(body.state).toBe('operational');
     // Sans planificateur (sauvegarde non configurée) : aucune file.
-    expect((await get(plans)).json<Overview>().plans).toMatchObject({ running: 1, queued: 0 });
+    expect((await get(plans)).json<Overview>().plans).toMatchObject({
+      operational: 2,
+      running: 1,
+      queued: 0,
+    });
+  });
+
+  it('counts each plan once: a running failed plan and a queued up-to-date plan add up (#738)', async () => {
+    const plans = SqlitePlanStore.open(':memory:');
+    const failing = plans.create(input('En échec relancé')).id;
+    const waitingInQueue = plans.create(input('À jour en file')).id;
+    run(plans, plans.create(input('À jour')).id, 'success', 1);
+    run(plans, failing, 'failed', 2);
+    run(plans, waitingInQueue, 'success', 1);
+    plans.startRun(failing, 'item', hoursAgo(0.1));
+    const planScheduler = {
+      isQueued: (id: string) => id === waitingInQueue,
+    } as unknown as PlanScheduler;
+    const app = buildTestApp({ version: '1', plans, planScheduler });
+    const body = (await app.inject({ method: 'GET', url: '/api/overview' })).json<Overview>();
+    expect(body.plans).toEqual({
+      total: 3,
+      operational: 1,
+      running: 1,
+      queued: 1,
+      failed: 0,
+      late: 0,
+      waiting: 0,
+    });
+    const { total, ...counts } = body.plans;
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(total);
+    // La carte « Sauvegarde » suit toujours la dernière exécution terminée.
+    expect(body.state).toBe('failed');
+  });
+
+  it('counts a queued failed plan and a queued never-run plan as queued only (#738)', async () => {
+    const plans = SqlitePlanStore.open(':memory:');
+    const failing = plans.create(input('En échec en file')).id;
+    const never = plans.create(input('Jamais lancé en file')).id;
+    run(plans, failing, 'failed', 2);
+    const planScheduler = {
+      isQueued: (id: string) => id === failing || id === never,
+    } as unknown as PlanScheduler;
+    const app = buildTestApp({ version: '1', plans, planScheduler });
+    const body = (await app.inject({ method: 'GET', url: '/api/overview' })).json<Overview>();
+    expect(body.plans).toEqual({
+      total: 2,
+      operational: 0,
+      running: 0,
+      queued: 2,
+      failed: 0,
+      late: 0,
+      waiting: 0,
+    });
   });
 
   it('is open to the operator and carries no plan detail beyond the name', async () => {

@@ -27,18 +27,22 @@ export interface Overview {
   state: BackupOverviewState;
   plans: {
     total: number;
-    /** Plans à jour, au sens de la liste des plans (« À jour » : réussite plus récente que le RPO). */
+    /**
+     * Les compteurs forment une partition du total : chaque plan n'est compté qu'une fois (#738).
+     * Plans à jour, au sens de la liste des plans (« À jour » : réussite plus récente que le RPO),
+     * ni en cours ni en file.
+     */
     operational: number;
-    /** Plans dont une exécution est en cours. */
+    /** Plans dont une exécution est en cours ; cet état prime sur tous les autres. */
     running: number;
-    /** Plans dont un lancement manuel attend la fin de la sauvegarde en cours. */
+    /** Plans dont un lancement manuel attend la fin de la sauvegarde en cours ; prime sur l'état. */
     queued: number;
-    /** Plans « en échec » et « en retard », au sens de la liste des plans. */
+    /** Plans « en échec » et « en retard », au sens de la liste des plans, ni en cours ni en file. */
     failed: number;
     late: number;
     /**
-     * Plans sans aucune exécution terminée (jamais lancés, ou première exécution en cours) : ni à
-     * jour, ni en retard, ni en échec ; ils attendent leur première sauvegarde.
+     * Plans sans aucune exécution terminée, ni en cours ni en file : ni à jour, ni en retard, ni en
+     * échec ; ils attendent leur première sauvegarde.
      */
     waiting: number;
   };
@@ -131,14 +135,16 @@ export function registerOverviewRoutes(
         plan,
         rows,
       ).state;
+      // Chaque plan est compté une seule fois : « à jour » plus les autres compteurs font le total
+      // (#738). Mêmes règles que `GET /api/plans` : en cours prime, puis la file du planificateur,
+      // puis l'état de la dernière exécution, comme la ligne du plan dans « Derniers événements ».
+      if (runs.some((r) => r.status === 'running')) running += 1;
+      else if (queue?.isQueued(plan.id)) queued += 1;
       // Sans exécution terminée, un plan n'a pas encore de retard : il attend (#600).
-      if (!latest) waiting += 1;
+      else if (!latest) waiting += 1;
       else if (compliance === 'failed' || runs[0]?.status === 'failed') failedPlans += 1;
       else if (compliance === 'compliant') operational += 1;
       else latePlans += 1;
-      // Mêmes règles que `GET /api/plans` : en cours prime, la file est celle du planificateur.
-      if (runs.some((r) => r.status === 'running')) running += 1;
-      else if (queue?.isQueued(plan.id)) queued += 1;
       for (const run of runs) {
         if (run.status !== 'success' || run.finishedAt === null) continue;
         // Même borne que la liste des plans : jamais plus récent que les sauvegardes listées.

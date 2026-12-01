@@ -226,6 +226,15 @@ describe('OverviewView', () => {
     }
   });
 
+  it('pending with the first run in progress: still waiting for its first backup, En cours (#738)', () => {
+    // Le serveur compte ce plan « en cours » seulement, plus « en attente ».
+    const plans = { ...pending.plans, running: 1, waiting: 0 };
+    const card = render({ ...pending, plans }).split('<section')[2] ?? '';
+    expect(card).toContain('1 plan, en attente de sa première sauvegarde');
+    expect(card).toMatch(/En cours<\/span> <strong>1<\/strong>/u);
+    expect(card).not.toContain('à jour');
+  });
+
   it('a plan without any finished run beside others: counted En attente, never late (#600)', () => {
     const plans = { ...operational.plans, total: 2, operational: 1, waiting: 1 };
     const card = render({ ...operational, plans }).split('<section')[2] ?? '';
