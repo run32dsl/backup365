@@ -701,6 +701,10 @@ for (const width of [901, 1024, 1100, 1280]) {
         lastRunWidths: [...document.querySelectorAll('td.plan-last-run')].map(
           (td) => td.getBoundingClientRect().width,
         ),
+        // Date et heure sur une seule ligne.
+        lastRunDates: [...document.querySelectorAll('td.plan-last-run .nowrap')].map(
+          (s) => s.getClientRects().length,
+        ),
         // Partie locale et domaine d'une adresse : chacun sur une seule ligne (la coupe, s'il y
         // en a une, tombe après le « @ »). L'espace sans largeur du domaine ne compte pas.
         addresses: [...document.querySelectorAll('.plan-summary .addr')].map((a) =>
@@ -720,8 +724,10 @@ for (const width of [901, 1024, 1100, 1280]) {
         expect(grid).toEqual(layout.grids[0]);
       }
       for (const w of layout.lastRunWidths) expect(w).toBeGreaterThanOrEqual(136);
+      expect(layout.lastRunDates.length).toBeGreaterThan(0);
+      for (const lines of layout.lastRunDates) expect(lines).toBe(1);
       // Au-delà de 1200 px, la grille de 15 rem est inchangée.
-      expect(layout.grids[0]!.width).toBe(width > 1200 ? 240 : 208);
+      expect(layout.grids[0]!.width).toBe(width > 1200 ? 240 : 224);
       expect(layout.addresses.length).toBeGreaterThan(0);
       expect(layout.addresses.every(Boolean)).toBe(true);
     } finally {

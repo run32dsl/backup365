@@ -1672,11 +1672,23 @@ a.btn-secondary {
   }
   /* Plans entre 900 et 1200 px (issue #696) : 15 rem d'actions, 16 rem d'état et un en-tête
      insécable faisaient déborder la page. Même grille, plus étroite et identique d'un plan à
-     l'autre ; « État » cède de la place ; « Dernière exécution (UTC) » passe à la ligne. */
+     l'autre ; « État » cède de la place ; « Dernière exécution (UTC) » et le nom du plan passent
+     à la ligne. La police système varie (DejaVu Sans, plus large, sous Linux) : 14 rem laissent
+     « Supprimer » sur une ligne, et un nom long ne force plus la largeur du tableau. La date et
+     l'heure de la dernière exécution sont insécables (`.nowrap`, planColumns.tsx). */
   .data-table .row-actions:not(.acct-actions) {
-    width: 13rem;
+    width: 14rem;
+  }
+  /* Cellule « Plan » seulement (celle qui porte la synthèse) : assez large pour « OneDrive et
+     SharePoint » sans couper un mot de la synthèse. */
+  .data-table td.card-title:has(.plan-summary) {
+    min-width: 12rem;
+  }
+  .data-table td.card-title:has(.plan-summary) .nowrap-wide {
+    white-space: normal;
   }
   .data-table .row-actions:not(.acct-actions) .btn {
+    padding-inline: var(--space-1);
     white-space: normal;
   }
   .data-table td.compliance-cell {
@@ -1684,10 +1696,6 @@ a.btn-secondary {
   }
   .data-table th.plan-last-run {
     white-space: normal;
-  }
-  /* La date garde « 01/12/2026 05:54 » sur une ligne. */
-  .data-table td.plan-last-run {
-    min-width: 8.5rem;
   }
 }
 /* Bouton du bandeau d'erreur : pleine largeur sur mobile, comme les actions de la page. */

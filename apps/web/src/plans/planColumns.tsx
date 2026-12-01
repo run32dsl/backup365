@@ -20,6 +20,19 @@ export function withAddresses(text: string): ReactNode[] {
     .map((part, i) => (i % 2 === 1 ? <Address key={i} value={part} /> : part));
 }
 
+/** « Réussie, 01/12/2026 05:54 » : la date et l'heure restent sur une ligne, quelle que soit la
+ *  police ; seul le statut peut passer au-dessus. */
+export function withNowrapDate(label: string): ReactNode {
+  const i = label.lastIndexOf(', ');
+  if (i < 0) return label;
+  return (
+    <>
+      {label.slice(0, i + 2)}
+      <span className="nowrap">{label.slice(i + 2)}</span>
+    </>
+  );
+}
+
 export function planColumns(
   admin: boolean,
   mailboxes: readonly Mailbox[],
@@ -70,7 +83,7 @@ export function planColumns(
       className: 'card-wide plan-last-run',
       cell: (p) => (
         <>
-          {lastRunLabel(p)}
+          {withNowrapDate(lastRunLabel(p))}
           <a className="state-link" href={runsHash(p.id)} aria-label={`Historique de ${p.name}`}>
             Historique
           </a>

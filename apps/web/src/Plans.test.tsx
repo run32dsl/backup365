@@ -3,7 +3,7 @@ import { scheduleWindowLabel, type DataType } from '@backup365/core';
 import { describe, expect, it } from 'vitest';
 import { DeleteForm } from './plans/DeleteDialog.js';
 import { PlanRecap } from './plans/PlanRecap.js';
-import { withAddresses } from './plans/planColumns.js';
+import { withAddresses, withNowrapDate } from './plans/planColumns.js';
 import { PlansListView } from './plans/PlansListView.js';
 import { PlanWizard } from './plans/wizard/PlanWizard.js';
 import { AUDIT_REMINDER } from './RestoreJourney.js';
@@ -422,6 +422,15 @@ describe('PlansListView', () => {
     );
     expect(renderToStaticMarkup(<>{withAddresses(nb('OneDrive · 2 boîtes choisies'))}</>)).toBe(
       nb('OneDrive · 2 boîtes choisies'),
+    );
+  });
+
+  it('keeps the date and time of the last run on one line, whatever the font (#696)', () => {
+    expect(renderToStaticMarkup(<>{withNowrapDate(lastRunLabel(plan))}</>)).toBe(
+      'Réussie, <span class="nowrap">14/11/2026 06:00</span>',
+    );
+    expect(renderToStaticMarkup(<>{withNowrapDate('Pas encore sauvegardé')}</>)).toBe(
+      'Pas encore sauvegardé',
     );
   });
 
