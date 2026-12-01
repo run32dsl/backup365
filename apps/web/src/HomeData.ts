@@ -17,6 +17,8 @@ export interface HomeData {
   objectLock?: ObjectLock | null;
   /** Nom de chaque boîte, lu comme Activités : la source de « Derniers événements » (#636). */
   names?: ReadonlyMap<string, string>;
+  /** Rapport d'État des sources : le plan d'un retard et la note d'une réussite en retard (#702). */
+  sources?: StatusReport | null;
 }
 
 /**
@@ -33,6 +35,7 @@ export function useHomeData(admin: boolean): HomeData & {
   const [blocked, setBlocked] = useState(false);
   const [objectLock, setObjectLock] = useState<ObjectLock | null>(null);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  const [sources, setSources] = useState<StatusReport | null>(null);
   const loadEvents = useCallback(() => {
     if (!admin) return;
     setEvents('loading');
@@ -47,8 +50,12 @@ export function useHomeData(admin: boolean): HomeData & {
         setCoverage(coverageOf(report.rows));
         setBlocked(storageBlocked(report));
         setObjectLock(report.storage?.objectLock ?? null);
+        setSources(report);
       },
-      () => setCoverage('error'),
+      () => {
+        setCoverage('error');
+        setSources(null);
+      },
     );
     fetchPlans().then(setPlans, () => setPlans('error'));
     if (admin) {
@@ -65,6 +72,7 @@ export function useHomeData(admin: boolean): HomeData & {
     storageBlocked: blocked,
     objectLock,
     names,
+    sources,
     load,
     loadEvents,
   };

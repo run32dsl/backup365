@@ -4,8 +4,10 @@ import type { Column } from '../ui/index.js';
 import { NBSP, dateTimeOf } from '../format.js';
 import { FAILURE_TEXT } from '../failureText.js';
 import { useAdmin } from '../role.js';
-import { fetchMailboxes, fetchPlans } from '../plans.js';
+import type { StatusReport } from '@backup365/core';
+import { fetchMailboxes, fetchPlans, type PlanItem } from '../plans.js';
 import { AUDIT_HASH } from '../routes.js';
+import { fetchStatus } from '../status.js';
 import { cardLine } from '../status/model.js';
 import {
   RESULT_VIEW,
@@ -19,6 +21,7 @@ import {
   durationLabel,
   completeRuns,
   fetchRuns,
+  lateRunNotes,
   mailOnlyTypes,
   sizeCell,
   sourcesLabel,
@@ -74,6 +77,8 @@ export function runColumns(
   admin: boolean,
   /** Les exécutions affichées : la conduite à tenir n'est donnée qu'une fois par plan (#642). */
   rows: readonly RunEvent[],
+  /** Note d'une réussite qui laisse des sources en retard, par exécution (`lateRunNotes`, #702). */
+  lateNotes: ReadonlyMap<number, string> = new Map(),
 ): Column<RunEvent>[] {
   const adviceIds = adviceRunIds(rows, admin, planTypes);
   const linesOf = (r: RunEvent) =>
@@ -111,6 +116,8 @@ export function runColumns(
           <div>
             <StatusPill status={view.status} label={view.label} />
             {lines && <span className="table-only">{lines}</span>}
+            {/* En tableau comme en carte, sous la pastille qui reste « Réussie » (#702). */}
+            {lateNotes.has(r.id) && <small className="state-note">{lateNotes.get(r.id)}</small>}
           </div>
         );
       },
@@ -165,6 +172,7 @@ export function RunsView({
   names = new Map(),
   boxPlans = new Set(),
   planTypes = new Map(),
+  lateNotes,
   onRetry,
 }: {
   state: State;
@@ -174,6 +182,8 @@ export function RunsView({
   boxPlans?: ReadonlySet<string>;
   /** Ce que sauvegarde chaque plan : la cause d'un échec nomme ce qui manque (#632). */
   planTypes?: ReadonlyMap<string, readonly string[]>;
+  /** Notes des réussites qui laissent des sources en retard, selon les lignes affichées (#702). */
+  lateNotes?: (rows: readonly RunEvent[]) => ReadonlyMap<number, string>;
   onRetry?: () => void;
 }) {
   const admin = useAdmin();
@@ -215,7 +225,7 @@ export function RunsView({
           caption="Dernières exécutions, de la plus récente à la plus ancienne"
           // La phrase d'introduction dit déjà l'ordre : légende lue, pas affichée (#580).
           hideCaption
-          columns={runColumns(names, boxPlans, planTypes, admin, rows)}
+          columns={runColumns(names, boxPlans, planTypes, admin, rows, lateNotes?.(rows))}
           rows={rows}
           rowKey={(r) => r.id}
         />
@@ -239,10 +249,10 @@ export function RunsPage({
   const [filter, setFilter] = useState<RunsFilter>({ planId, result });
   const [state, setState] = useState<State>('loading');
   const [attempt, setAttempt] = useState(0);
-  const [plans, setPlans] = useState<{ id: string; name: string; dataTypes: readonly string[] }[]>(
-    [],
-  );
+  const [plans, setPlans] = useState<PlanItem[]>([]);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map());
+  // Le rapport d'État des sources : une réussite qui laisse des sources en retard le dit (#702).
+  const [sources, setSources] = useState<StatusReport | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -257,17 +267,8 @@ export function RunsPage({
   }, [filter, attempt]);
 
   useEffect(() => {
-    fetchPlans().then(
-      (list) =>
-        setPlans(
-          list.map((p) => ({
-            id: p.id,
-            name: p.name,
-            dataTypes: p.dataTypes,
-          })),
-        ),
-      () => undefined,
-    );
+    fetchPlans().then(setPlans, () => undefined);
+    fetchStatus().then(setSources, () => undefined);
     void fetchMailboxes().then(({ mailboxes }) =>
       setNames(new Map(mailboxes.map((m) => [m.id, m.displayName]))),
     );
@@ -321,6 +322,7 @@ export function RunsPage({
         names={names}
         boxPlans={new Set(plans.filter((p) => mailOnlyTypes(p.dataTypes)).map((p) => p.id))}
         planTypes={new Map(plans.map((p) => [p.id, p.dataTypes]))}
+        lateNotes={(rows) => lateRunNotes(rows, plans, sources)}
         onRetry={retry}
       />
     </main>

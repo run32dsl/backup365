@@ -102,6 +102,13 @@ SharePoint sauvegardés. Teams est hors périmètre (issue #34) : le SDK 6.2.0 n
   échec que la liste n'en montre : « 3 plans en échec, dont « … » le … ». Le compteur « En échec »
   de la carte « Plans » n'est jamais inférieur au nombre de plans nommés. Sans échec listé, la
   réponse de `GET /api/overview`, plus ancienne que toutes les lignes.
+- Issue #702 : un retard se lit pareil sur trois écrans. La carte « Sauvegarde » nomme le plan
+  de la seule sauvegarde en retard (« (plan « … ») »). Dans « Derniers événements » et
+  Activités › Sauvegardes, la ligne de la dernière exécution d'un plan « En retard » (celle de
+  `GET /api/plans`), si elle est « Réussie », garde sa pastille et reçoit sous elle la note d'État
+  des sources (même fonction, `lateSourcesNote`, même rapport), au mot « non sauvegardée » au
+  lieu de « en retard ». La colonne « Dernière exécution (UTC) » d'État des sources donne le
+  début de l'exécution, l'heure de l'Accueil et d'Activités.
 
 ### Sites SharePoint sauvegardés (issue #31)
 
