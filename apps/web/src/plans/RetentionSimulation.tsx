@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dayOf, elements, plural, sizeOf } from '../format.js';
 import { ResultList } from '../ui/index.js';
+import { isFailed } from './display.js';
 import { retentionLabel, type PlanItem } from './model.js';
 
 /** Ce qui dépasse la durée de conservation d'un plan (`GET /api/plans/retention`, issue #79). */
@@ -17,14 +18,16 @@ export interface RetentionExcessItem {
 export type RetentionState = RetentionExcessItem[] | 'loading' | 'error';
 
 export const RETENTION_TEXT = {
-  title: 'Conservation (simulation)',
+  title: 'Conservation',
   intro:
-    'Conservation non appliquée pour l’instant : rien n’est supprimé. Voici ce qui dépasse aujourd’hui la durée fixée par chaque plan.',
-  loading: 'Calcul de la simulation…',
-  error: 'Simulation indisponible : le stockage des sauvegardes ne répond pas.',
+    'Aucune sauvegarde n’est supprimée. Voici ce qui dépasse aujourd’hui la durée fixée par chaque plan.',
+  /** Plan sans point de restauration (« Rien copié ») : rien à compter (#698). */
+  nothing: 'Aucune sauvegarde à conserver.',
+  loading: 'Calcul de la conservation…',
+  error: 'Conservation indisponible : le stockage des sauvegardes ne répond pas.',
 } as const;
 
-/** Simulation de conservation ; lève si la réponse n'est pas en 2xx. */
+/** Ce qui dépasse la conservation de chaque plan ; lève si la réponse n'est pas en 2xx. */
 export async function fetchRetention(
   fetchFn: typeof fetch = fetch,
 ): Promise<RetentionExcessItem[]> {
@@ -44,7 +47,19 @@ export function excessLabel(x: RetentionExcessItem): string {
   return `${head}${plural(x.snapshots, 'point')} de restauration (${elements(x.items)}) ${before} au ${dayOf(x.cutoff)}, ${sizeOf(x.bytes)}.`;
 }
 
-/** Liste de la simulation, une ligne par plan, sans accès réseau (testable telle quelle). */
+/**
+ * Plans du tableau, que suit la section : dans la vue « plans en échec » (non vide), ceux en
+ * échec seulement (#698).
+ */
+export function tablePlans(plans: readonly PlanItem[], failedOnly: boolean): readonly PlanItem[] {
+  const failed = plans.filter(isFailed);
+  return failedOnly && failed.length > 0 ? failed : plans;
+}
+
+/**
+ * Liste de la conservation, une ligne par plan affiché dans le tableau, sans accès réseau
+ * (testable telle quelle). Un plan sans point de restauration n'a rien à conserver (#698).
+ */
 export function RetentionView({
   state,
   plans,
@@ -52,11 +67,12 @@ export function RetentionView({
   state: RetentionState;
   plans: readonly PlanItem[];
 }) {
-  const names = new Map(plans.map((p) => [p.id, p.name]));
+  const excess = new Map(Array.isArray(state) ? state.map((x) => [x.planId, x]) : []);
   const rows: [string, string][] = Array.isArray(state)
-    ? state.flatMap((x) => {
-        const name = names.get(x.planId);
-        return name === undefined ? [] : [[name, excessLabel(x)] as [string, string]];
+    ? plans.flatMap((p): [string, string][] => {
+        if (p.compliance.lastRestorePointAt === null) return [[p.name, RETENTION_TEXT.nothing]];
+        const x = excess.get(p.id);
+        return x === undefined ? [] : [[p.name, excessLabel(x)]];
       })
     : [];
   return (
@@ -70,7 +86,10 @@ export function RetentionView({
   );
 }
 
-/** Section « Conservation (simulation) » de la liste des plans, pour l'administrateur. */
+/**
+ * Section « Conservation » de la liste des plans, pour l'administrateur. `plans` : les plans
+ * affichés dans le tableau (les seuls plans en échec dans cette vue, #698).
+ */
 export function RetentionSimulation({ plans }: { plans: readonly PlanItem[] }) {
   const [state, setState] = useState<RetentionState>('loading');
   // Relue quand la liste des plans change (création, modification de la durée, suppression).

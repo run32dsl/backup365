@@ -175,6 +175,12 @@ composant s'y ajoute avec ses tests de comportement.
   conduite à tenir (réessayer, puis prévenir l'exploitant du serveur avec l'heure). Si le
   résultat est inconnu, la conduite à tenir demande de vérifier l'état avant de réessayer.
 - **État vide** (`.empty`) : phrase claire et, au plus, un bouton d'action.
+- **Section « Conservation »** (Plans de protection, administrateurs, sous le tableau) : `h2`
+  « Conservation », puis « Aucune sauvegarde n’est supprimée. Voici ce qui dépasse aujourd’hui
+  la durée fixée par chaque plan. » et une liste libellé / valeur (nom du plan en `--muted`).
+  Elle ne nomme que les plans du tableau : dans la vue « plans en échec », ceux en échec
+  seulement. Un plan sans point de restauration affiche « Aucune sauvegarde à conserver. ».
+  Ni cet écran ni la création d'un plan ne parlent de « simulation » ou de « pour l’instant ».
 - **Navigation** : `<nav aria-label="Navigation principale">`, entrée active en
   `aria-current="page"`, lien d'évitement « Aller au contenu ». Sous 900 px, la barre latérale
   devient une barre repliable (bouton « Menu », `aria-expanded`) ; Échap la referme et rend le

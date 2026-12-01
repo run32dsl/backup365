@@ -29,7 +29,7 @@ import {
 } from './ConfigurationBlock.js';
 import { DeleteDialog } from './plans/DeleteDialog.js';
 import { PlansListView, type PlansState } from './plans/PlansListView.js';
-import { RetentionSimulation } from './plans/RetentionSimulation.js';
+import { RetentionSimulation, tablePlans } from './plans/RetentionSimulation.js';
 import { RunDialog } from './plans/RunDialog.js';
 import { goTo } from './plans/goTo.js';
 import { PlanWizard } from './plans/wizard/PlanWizard.js';
@@ -273,7 +273,9 @@ export function PlansPage({ route, admin }: { route: PlansRoute; admin: boolean 
         )}
       </div>
       {body}
-      {!wizard && admin && Array.isArray(state) && <RetentionSimulation plans={state} />}
+      {!wizard && admin && Array.isArray(state) && (
+        <RetentionSimulation plans={tablePlans(state, failedView !== null)} />
+      )}
       {!wizard && (
         <>
           <RunDialog

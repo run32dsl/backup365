@@ -185,7 +185,7 @@ describe('plan form', () => {
         '12\u00a0heures au plus (une sauvegarde toutes les 12\u00a0heures)',
       ],
       ['Remise en service souhaitée', '24\u00a0heures au plus'],
-      ['Durée de conservation', '1\u00a0an, non appliquée pour l’instant'],
+      ['Durée de conservation', '1\u00a0an, rien n’est supprimé'],
       ['Justification de cette durée', 'Obligation légale'],
       ['Protection contre l’effacement', 'Non exigée'],
     ]);
@@ -863,7 +863,7 @@ describe('PlanWizard', () => {
     }
     expect(html).toContain('perdre au plus 12\u00a0heures');
     expect(html).toContain('rétabli en 24\u00a0heures au plus');
-    expect(html).toContain('plus de 1\u00a0an. Conservation non appliquée');
+    expect(html).toContain('plus de 1\u00a0an. Aucune sauvegarde n’est supprimée.');
     const other = step2({ ...emptyForm(), rpoHours: 4, rtoHours: 8, retentionDays: 180 });
     expect(other).toContain('perdre au plus 4\u00a0heures');
     expect(other).toContain('rétabli en 8\u00a0heures au plus');

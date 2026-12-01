@@ -1585,7 +1585,7 @@ export const SCREENS = [
     },
   },
   {
-    // Simulation de conservation (issue #79) : le premier plan de la démo (90 jours) a un
+    // Section « Conservation » (issues #79, #698) : le premier plan de la démo (90 jours) a un
     // instantané mail de 120 jours ; rien n'est supprimé.
     name: 'plans-conservation-simulation',
     hash: '#/plans',
