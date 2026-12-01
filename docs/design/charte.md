@@ -74,7 +74,9 @@ composant s'y ajoute avec ses tests de comportement.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et
-  « Supprimer » côte à côte. Comptes (`.acct-actions`, 31 rem pour que « Réinitialiser le mot de
+  « Supprimer » côte à côte, grille de 15 rem, 13 rem entre 900 et 1 200 px (« État » et
+  l'en-tête « Dernière exécution (UTC) » cèdent de la place, la date garde 8,5 rem) pour que le
+  tableau tienne dans la page. Comptes (`.acct-actions`, 31 rem pour que « Réinitialiser le mot de
   passe » tienne sur une ligne, 22 rem sous 1200 px) : « Réinitialiser le mot de passe » et
   « Boîtes autorisées » (seul « Réinitialiser » pour un administrateur, sur toute la rangée),
   puis « Modifier le rôle » et « Désactiver » (ou « Réactiver »). Le bouton danger est
