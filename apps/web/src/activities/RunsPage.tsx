@@ -78,11 +78,11 @@ export function runColumns(
   const adviceIds = adviceRunIds(rows, admin, planTypes);
   const linesOf = (r: RunEvent) =>
     failureLines(r, admin, adviceIds.has(r.id), planTypes.get(r.planId));
-  // La source n'est nommée que s'il n'y en a qu'une ; sinon « 5 boîtes » (#571).
+  // La source n'est nommée que s'il n'y en a qu'une et que son nom est connu ; sinon « 5 boîtes »
+  // (#571) ou « 1 boîte », jamais son identifiant interne (#674).
+  const nameOf = (r: RunEvent) => (r.runs.length === 1 ? names.get(r.itemId) : undefined);
   const sourceOf = (r: RunEvent) =>
-    r.runs.length === 1
-      ? (names.get(r.itemId) ?? r.itemId)
-      : sourcesLabel(r.runs.length, boxPlans.has(r.planId));
+    nameOf(r) ?? sourcesLabel(r.runs.length, boxPlans.has(r.planId));
   return [
     {
       header: 'Début (UTC)',
@@ -96,7 +96,7 @@ export function runColumns(
         <span>
           <span className="run-plan-name">{r.planName}</span>
           <span className="cell-secondary table-only">
-            {r.runs.length === 1 ? <Address value={sourceOf(r)} /> : sourceOf(r)}
+            {nameOf(r) !== undefined ? <Address value={sourceOf(r)} /> : sourceOf(r)}
           </span>
         </span>
       ),

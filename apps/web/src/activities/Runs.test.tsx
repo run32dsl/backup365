@@ -342,6 +342,28 @@ describe('historique des exécutions', () => {
     expect(t).not.toMatch(/\b[a-e]\b · /);
   });
 
+  it('says « 1 boîte » or « 1 source » for one source of unknown name, never its id (#674)', () => {
+    const items = [
+      run({ id: 40, planId: 'mail', itemId: 'source-0' }),
+      run({ id: 41, planId: 'files', planName: 'Fichiers', itemId: 'source-1' }),
+    ];
+    const html = renderToStaticMarkup(
+      <RunsView state={{ items, limit: 20 }} filter={all} boxPlans={new Set(['mail'])} />,
+    );
+    const t = text(html).replace(/[\u00a0\u202f]/g, ' ');
+    expect(t).not.toContain('source-');
+    const rows = html.split('<tr role="row"').slice(2);
+    expect(rows).toHaveLength(2);
+    const plan = (row: string) =>
+      text(row.match(/<td[^>]*class="keep-words card-title run-plan"[^>]*>(.*?)<\/td>/)?.[1] ?? '')
+        .replace(/[\u00a0\u202f]/g, ' ')
+        .trim();
+    expect(plan(rows[0] ?? '')).toBe('Boîtes de la direction 1 boîte');
+    expect(plan(rows[1] ?? '')).toBe('Fichiers 1 source');
+    expect(t).toContain('1 boîte · 18/11/2026 02:00 UTC');
+    expect(t).toContain('1 source · 18/11/2026 02:00 UTC');
+  });
+
   it('never shows the address of one source for a run of several sources (#598)', () => {
     const sources = ['claire@exemple.fr', 'marc@exemple.fr', 'site-rh'].map((itemId, i) =>
       run({ id: 30 + i, planId: 'files', planName: 'Fichiers', itemId, itemsSaved: 10 }),
