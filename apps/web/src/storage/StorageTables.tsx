@@ -23,7 +23,6 @@ function columns(first: string): Column<Row>[] {
       key: 'label',
       header: first,
       rowHeader: true,
-      className: 'card-title',
       cell: (r) => (r.total ? <strong>{r.label}</strong> : r.label),
     },
     {
@@ -49,9 +48,11 @@ function BreakdownTable({ title, first, rows }: { title: string; first: string; 
       <DataTable
         caption={title}
         hideCaption
+        className="table-keep"
         columns={columns(first)}
         rows={all}
         rowKey={(r) => r.key}
+        rowClassName={(r) => (r.total ? 'row-total' : undefined)}
       />
     </section>
   );

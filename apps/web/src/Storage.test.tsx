@@ -137,6 +137,17 @@ describe('page Stockage', () => {
     expect(empty).toContain(STORAGE_LABELS.empty);
     expect(empty).not.toContain('<svg');
   });
+
+  it('« Par service » et « Par plan » restent des tableaux sous 900 px, total marqué (#690)', () => {
+    const html = render(forecast);
+    const tables = html.match(/<table [^>]*>/g) ?? [];
+    const kept = tables.filter((t) => t.includes('class="data-table table-keep"'));
+    expect(kept).toHaveLength(2);
+    expect(html.match(/<tr [^>]*class="row-total"/g)).toHaveLength(2);
+    expect(html).toContain('<th scope="col" role="columnheader" class="num nowrap">Volume</th>');
+    // Le tableau des mesures garde la présentation commune (cartes sous 900 px).
+    expect(tables.some((t) => t.includes('class="data-table"'))).toBe(true);
+  });
 });
 
 describe('dates estimées', () => {

@@ -32,6 +32,7 @@ export function DataTable<T>({
   rowKey,
   empty,
   loading = false,
+  className,
   rowClassName,
   onRowClick,
 }: {
@@ -44,6 +45,8 @@ export function DataTable<T>({
   /** Phrase de l'état vide, avec au plus une action. */
   empty?: { message: string; action?: ReactNode };
   loading?: boolean;
+  /** Classe CSS ajoutée au tableau (`table-keep` : reste un tableau sous 900 px, sans carte). */
+  className?: string;
   /** Classe CSS ajoutée à une ligne. */
   rowClassName?: (row: T) => string | undefined;
   /** Rend la ligne (la carte en mobile) cliquable ; les liens, boutons et champs gardent leur action. */
@@ -53,7 +56,7 @@ export function DataTable<T>({
   if (rows.length === 0 && empty)
     return <EmptyState action={empty.action}>{empty.message}</EmptyState>;
   return (
-    <table className="data-table" role="table">
+    <table className={className ? `data-table ${className}` : 'data-table'} role="table">
       <caption className={hideCaption ? 'sr-only' : 'table-caption'}>{caption}</caption>
       <thead role="rowgroup">
         <tr role="row">

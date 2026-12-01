@@ -2316,6 +2316,50 @@ main.auth {
   gap: var(--space-3);
   grid-template-columns: 1fr;
 }
+/*
+ * Petit tableau (trois colonnes au plus, sans action) : `table-keep` le garde en tableau sous
+ * 900 px, en-têtes visibles, au lieu d'une carte par ligne. Le nom passe à la ligne dans sa
+ * colonne, les nombres restent alignés à droite sur une ligne (#690).
+ */
+.data-table.table-keep .num {
+  text-align: right;
+}
+/* Ligne de total : trait supérieur marqué, à toutes les largeurs. */
+.data-table .row-total > * {
+  border-top: 2px solid var(--border);
+}
+@media (max-width: 56.25rem) {
+  .data-table.table-keep {
+    display: table;
+  }
+  .data-table.table-keep caption {
+    display: table-caption;
+  }
+  .data-table.table-keep thead {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .data-table.table-keep tbody {
+    display: table-row-group;
+  }
+  .data-table.table-keep tr {
+    display: table-row;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .data-table.table-keep td,
+  .data-table.table-keep tbody th[scope='row'] {
+    display: table-cell;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .data-table.table-keep td::before {
+    content: none;
+  }
+}
 .storage-recap {
   margin: var(--space-3) 0 var(--space-2);
 }
