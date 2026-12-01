@@ -88,16 +88,16 @@ describe('profil : double authentification', () => {
         />,
       );
     expect(view(false)).toContain(
-      `<a href="${TOTP_HASH}" aria-current="page">Double authentifi­cation</a>`,
+      `<a href="${TOTP_HASH}" aria-current="page"><span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Vérification en deux étapes</span></a>`,
     );
     expect(view(true)).not.toContain(TOTP_HASH);
   });
 
   it('offers the activation while it is off', () => {
     const html = renderToString(<TotpView enabled={false} />);
-    expect(html).toContain('<h1>Double authentification</h1>');
+    expect(html).toContain('<h1>Vérification en deux étapes</h1>');
     expect(html).toContain('Pas encore activée sur votre compte.');
-    expect(html).toContain('Activer la double authentification');
+    expect(html).toContain('Activer la vérification en deux étapes');
     expect(html).not.toContain(CODE_LABEL);
   });
 
@@ -120,7 +120,7 @@ describe('profil : double authentification', () => {
   it('confirms the activation, then shows it as active', () => {
     const saved = renderToString(<TotpView enabled saved />);
     expect(saved).toContain(TOTP_ENABLED);
-    expect(saved).not.toContain('Activer la double authentification');
+    expect(saved).not.toContain('Activer la vérification en deux étapes');
     expect(renderToString(<TotpView enabled />)).toContain('Activée sur votre compte.');
   });
 

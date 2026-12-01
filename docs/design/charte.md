@@ -223,7 +223,17 @@ phrase d'introduction : à droite dès 900 px, pleine largeur dessous.
 
 Les titres des écrans de restauration restent « Restaurer depuis la messagerie », « Restaurer
 depuis OneDrive », « Restaurer depuis SharePoint ». Seules les entrées livrées apparaissent, sans
-entrée grisée. Le compte, le lien « Mot de passe » et « Se déconnecter » sont en bas de la barre.
+entrée grisée.
+
+En bas de la barre, le pied de barre contient l'identifiant du compte et son rôle, puis trois
+liens : « Mot de passe » (`#/password`), « Vérification en deux étapes »
+(`#/double-authentification`, le terme de Microsoft 365) et « Se déconnecter ». Les deux premiers,
+réservés aux comptes locaux, ont la forme des entrées du haut : une icône décorative
+(`aria-hidden`) au-dessus d'un libellé en 0,75 rem, cible d'au moins 44 px, entrée active en
+`aria-current="page"`. Le libellé passe à la ligne entre les mots, sans trait d'union
+conditionnel ni coupure dans un mot. « Se déconnecter » est un `Button` secondaire, pleine
+largeur de la barre, en 0,75 rem. Le `h1` de l'écran ouvert depuis le pied de barre commence par
+le libellé de son lien (« Mot de passe », « Vérification en deux étapes »).
 
 ## Vocabulaire de référence
 
