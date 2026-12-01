@@ -149,7 +149,7 @@ export function StepWhat({
           {form.dataTypes.some((t) => t !== 'sharepoint') && (
             <SelectionGroup
               legend="Boîtes et comptes"
-              empty="Aucune boîte à choisir pour l’instant."
+              empty="Aucune boîte à choisir."
               items={mailboxes}
               selection={form.selection}
               invalid={invalid('selection')}
@@ -161,7 +161,7 @@ export function StepWhat({
           {form.dataTypes.includes('sharepoint') && (
             <SelectionGroup
               legend="Sites SharePoint"
-              empty="Aucun site à choisir pour l’instant."
+              empty="Aucun site à choisir."
               items={sites}
               selection={form.selection}
               invalid={invalid('selection')}

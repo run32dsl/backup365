@@ -195,7 +195,9 @@ simulation: true, computedAt, items }`, chaque élément portant `planId`, `rete
 - **Écran** : sous la liste des plans, l'administrateur voit « Conservation (simulation) », qui
   dit que rien n'est supprimé, puis une ligne par plan (« Durée 90 jours : 1 point de restauration
   (1 élément) antérieur au 28/08/2026, 1,9 Go. »). L'aide du champ de durée et le récapitulatif
-  de l'assistant ne promettent plus de suppression.
+  de l'assistant ne promettent plus de suppression. Depuis l'issue #698, la section s'intitule
+  « Conservation » et ne liste que les plans du tableau. Un plan sans point de restauration y
+  affiche « Aucune sauvegarde à conserver. » (charte, « Section Conservation »).
 - **Limite pour l'étape 2** : en 7.2.0, `deleteSnapshot` refuse un instantané qui n'est pas le
   plus récent de son propriétaire (`SnapshotNotNewestError`, `ATLAS_SNAPSHOT_NOT_NEWEST`) : un
   manifeste ne porte que les changements de son passage, les suivants s'appuient sur lui. Une
