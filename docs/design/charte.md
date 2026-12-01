@@ -65,7 +65,11 @@ composant s'y ajoute avec ses tests de comportement.
   un export) : jamais le même texte d'un écran à l'autre. Il tient en 40 caractères au plus,
   sans donnée personnelle, pour s'afficher en entier à 390 px. Exemples sur `#/composants`.
 - **Tableau** : `<th scope="col">`, légende (masquée visuellement si le titre la remplace),
-  texte qui passe à la ligne plutôt que de déborder.
+  texte qui passe à la ligne plutôt que de déborder. Sous 900 px, un tableau devient une carte
+  par ligne, sauf un tableau de trois colonnes au plus, sans action (classe `table-keep`, par
+  exemple « Par service » et « Par plan de protection » du Stockage) : il reste un tableau, en-têtes
+  visibles, nombres alignés à droite sur une ligne (`num nowrap`), nom qui passe à la ligne dans
+  sa colonne. Une ligne de total (`row-total`) a son libellé en gras et un trait supérieur marqué.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et
