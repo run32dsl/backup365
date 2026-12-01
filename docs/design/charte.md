@@ -66,6 +66,15 @@ composant s'y ajoute avec ses tests de comportement.
   sans donnée personnelle, pour s'afficher en entier à 390 px. Exemples sur `#/composants`.
 - **Tableau** : `<th scope="col">`, légende (masquée visuellement si le titre la remplace),
   texte qui passe à la ligne plutôt que de déborder.
+- **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
+  deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
+  paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et
+  « Supprimer » côte à côte. Comptes (`.acct-actions`, 31 rem pour que « Réinitialiser le mot de
+  passe » tienne sur une ligne, 22 rem sous 1200 px) : « Réinitialiser le mot de passe » et
+  « Boîtes autorisées » (seul « Réinitialiser » pour un administrateur, sur toute la rangée),
+  puis « Modifier le rôle » et « Désactiver » (ou « Réactiver »). Le bouton danger est
+  toujours en bas à droite ; les notes (« Dernier administrateur : … », « Compte Microsoft : … »)
+  restent sous la grille, en `--muted`.
 - **Badge d'état** (`.badge`) : « À jour » (`✔`), « En cours », « En retard » (`⚠`),
   « En échec » (`✖`) ; mêmes libellés pour les plans et les sauvegardes. L'accueil ajoute
   « Opérationnelle » (`✔`, `--ok`), « Non configurée » (`⚠`, `--warn`, seulement sans plan) et

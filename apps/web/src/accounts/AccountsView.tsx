@@ -84,7 +84,7 @@ const columns = (
           }
         : lock;
       return (
-        <div className="button-row">
+        <div className="button-row row-actions acct-actions">
           {a.oidc && (
             <span id={`oidc-${a.id}`} className="cell-secondary action-reason">
               {OIDC_MANAGED_NOTICE}
@@ -97,6 +97,7 @@ const columns = (
           )}
           <Button
             variant="secondary"
+            className={a.role === 'operator' ? 'action-pair' : undefined}
             {...(a.oidc ? managed : {})}
             aria-label={`${RESET_TEXTS.title} : ${a.username}`}
             onClick={() => {
@@ -108,6 +109,7 @@ const columns = (
           {a.role === 'operator' && (
             <Button
               variant="secondary"
+              className="action-pair"
               aria-label={`${SCOPE_TEXTS.title} : ${a.username}`}
               onClick={() => {
                 actions?.onScope?.(a.id);
