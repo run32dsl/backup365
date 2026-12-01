@@ -62,7 +62,8 @@ function address(entry: GraphAddress): string | null {
 function addressList(value: unknown): string | null {
   if (!Array.isArray(value)) return null;
   const list = (value as GraphAddress[]).map(address).filter((a): a is string => a !== null);
-  return list.length > 0 ? list.join(', ') : null;
+  // Une adresse par ligne repliée : une longue liste ne dépasse jamais 998 octets (RFC 5322 § 2.1.1).
+  return list.length > 0 ? list.join(',\r\n ') : null;
 }
 
 function str(value: unknown): string | undefined {
@@ -89,20 +90,22 @@ export function toEml(content: MailContent): Eml {
   if (!m) throw new EmlError('Charge utile Graph absente');
 
   const headers: string[] = [];
-  const from = m['from'] as GraphAddress | undefined;
-  const fromLine = from ? address(from) : null;
+  // Graph laisse `from` vide sur un brouillon ou un élément système ; `sender` le remplace alors.
+  const fromLine = [m['from'], m['sender']]
+    .map((a) => (a && typeof a === 'object' ? address(a as GraphAddress) : null))
+    .find((a) => a !== null);
   if (fromLine) headers.push(`From: ${fromLine}`);
-  for (const [name, key] of [
-    ['To', 'toRecipients'],
-    ['Cc', 'ccRecipients'],
-  ] as const) {
-    const line = addressList(m[key]);
-    if (line) headers.push(`${name}: ${line}`);
-  }
+  // Sans destinataire visible (brouillon, copie cachée seule), groupe vide de la RFC 5322 (§ 3.4).
+  headers.push(`To: ${addressList(m['toRecipients']) ?? 'undisclosed-recipients:;'}`);
+  const cc = addressList(m['ccRecipients']);
+  if (cc) headers.push(`Cc: ${cc}`);
   headers.push(`Subject: ${encodeWord(str(m['subject']) ?? '')}`);
-  const sent = str(m['sentDateTime']) ?? str(m['receivedDateTime']);
-  const date = sent ? new Date(sent) : undefined;
-  if (date && !isNaN(date.getTime())) headers.push(`Date: ${date.toUTCString()}`);
+  // Date obligatoire (RFC 5322 § 3.6) : un brouillon n'a ni envoi ni réception, mais une création.
+  const date = ['sentDateTime', 'receivedDateTime', 'createdDateTime', 'lastModifiedDateTime']
+    .map((key) => str(m[key]))
+    .map((value) => (value ? new Date(value) : undefined))
+    .find((d) => d !== undefined && !isNaN(d.getTime()));
+  if (date) headers.push(`Date: ${date.toUTCString()}`);
   const messageId = str(m['internetMessageId']);
   if (messageId) headers.push(`Message-ID: ${headerValue(messageId)}`);
 
