@@ -17,10 +17,15 @@ const SERVICES: Record<StorageService, { end: number; per30: number }> = {
   other: { end: 40, per30: 5 },
 };
 
-/** Les trois plans de la démo (voir demo.ts), par nom ; le reste est « Autres données ». */
+/**
+ * Les plans de la démo, par nom : ceux de demo.ts et « Messagerie Direction », que le serveur des
+ * captures crée après les mesures (e2e/demo-server.mjs). Les trois plans de messagerie font la
+ * « Messagerie » ; le reste est « Autres données ».
+ */
 const PLANS: Record<string, { end: number; per30: number }> = {
-  'Boîtes mail, quotidien': { end: 700, per30: 40 },
+  'Boîtes mail, quotidien': { end: 450, per30: 25 },
   'Boîte direction, quotidien': { end: 400, per30: 20 },
+  'Messagerie Direction': { end: 250, per30: 15 },
   'OneDrive et SharePoint Services': { end: 1480, per30: 115 },
 };
 
@@ -53,17 +58,42 @@ export function seedDemoStorage(
     const byService = Object.fromEntries(
       Object.entries(SERVICES).map(([s, v]) => [s, valueAt(v.end, v.per30, ago)]),
     ) as Record<StorageService, number>;
-    const byPlan: Record<string, number> = {};
-    for (const plan of plans) {
-      const p = PLANS[plan.name];
-      if (p) byPlan[plan.id] = valueAt(p.end, p.per30, ago);
-    }
     store.saveMeasure({
       day: dayOfNumber(today - ago),
       totalBytes: Object.values(byService).reduce((a, b) => a + b, 0),
       byService,
-      byPlan,
+      byPlan: {},
     });
   }
+  placeDemoPlans(store, plans);
   store.saveSettings({ capacityBytes: 4e12, thresholdPct: 80 }, new Date(now).toISOString());
+}
+
+/**
+ * Démo : donne leur volume fictif, sur toutes les mesures, aux plans de la démo qui n'en ont pas
+ * encore (un plan créé après les mesures). Un nom déjà mesuré n'est pas compté deux fois.
+ */
+export function placeDemoPlans(
+  store: SqliteStorageStore,
+  plans: readonly { id: string; name: string }[],
+): void {
+  const measures = store.measures();
+  const last = measures.at(-1);
+  if (!last) return;
+  const measured = new Set(plans.filter((p) => last.byPlan[p.id] !== undefined).map((p) => p.name));
+  const missing = plans.filter((p) => {
+    if (!PLANS[p.name] || measured.has(p.name)) return false;
+    measured.add(p.name);
+    return true;
+  });
+  if (missing.length === 0) return;
+  const lastDay = dayNumber(last.day);
+  for (const m of measures) {
+    const ago = lastDay - dayNumber(m.day);
+    for (const p of missing) {
+      const v = PLANS[p.name]!;
+      m.byPlan[p.id] = valueAt(v.end, v.per30, ago);
+    }
+    store.saveMeasure(m);
+  }
 }

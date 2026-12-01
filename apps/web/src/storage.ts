@@ -26,7 +26,12 @@ export interface StorageView {
   forecast: StorageForecast | null;
   measures: { day: string; totalBytes: number }[];
   services: (StorageRowView & { service: StorageService })[];
-  plans: (StorageRowView & { planId: string | null; name: string | null })[];
+  /** `bytes` à `null` : plan sans mesure (créé après la dernière), « non mesuré ». */
+  plans: (Omit<StorageRowView, 'bytes'> & {
+    bytes: number | null;
+    planId: string | null;
+    name: string | null;
+  })[];
 }
 
 /** Réponse de `GET /api/storage/alert` : un opérateur n'a que le niveau. */
@@ -80,6 +85,7 @@ export const STORAGE_LABELS = {
   audit: 'Ce changement sera inscrit au journal d’audit.',
   other: 'Autres données',
   total: 'Total',
+  unmeasured: 'non mesuré',
 } as const;
 
 export const SERVICE_LABELS: Record<StorageService, string> = {

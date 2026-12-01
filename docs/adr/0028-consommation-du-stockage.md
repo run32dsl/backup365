@@ -21,7 +21,8 @@ console ne connaît pas la taille du disque : l'administrateur la renseigne.
   toutes les heures si le jour a sa mesure ; il ne tourne pas en démo (mesures fictives).
 - **Par plan** : une source (boîte, site) couverte par plusieurs plans compte pour le premier ;
   ce qu'aucun plan ne couvre, et un plan supprimé, vont à « Autres données ». Le total des plans
-  égale donc celui des services.
+  égale donc celui des services. Chaque plan a sa ligne, dans l'ordre de Plans de protection ; un
+  plan absent de la dernière mesure (créé depuis) est « non mesuré », hors du total (#700).
 - **Calcul** (`packages/core/src/storage-usage.ts`, partagé par la page, l'accueil et le
   rapport) : croissance = pente des moindres carrés sur les mesures datées, 7 mesures au moins ;
   dates estimées toujours sur les 30 derniers jours : reste à remplir ÷ croissance par jour,

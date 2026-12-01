@@ -5,17 +5,22 @@ import { DataTable, type Column } from '../ui/index.js';
 interface Row {
   key: string;
   label: string;
-  bytes: number;
+  /** `null` : plan sans mesure, « non mesuré ». */
+  bytes: number | null;
   change30: number | null;
   total?: boolean;
 }
 
-const sum = (rows: readonly Row[]) => ({
-  bytes: rows.reduce((a, r) => a + r.bytes, 0),
-  change30: rows.every((r) => r.change30 !== null)
-    ? rows.reduce((a, r) => a + (r.change30 ?? 0), 0)
-    : null,
-});
+/** Total des lignes mesurées : un plan « non mesuré » ne compte pas (#700). */
+function sum(rows: readonly Row[]) {
+  const measured = rows.filter((r) => r.bytes !== null);
+  return {
+    bytes: measured.reduce((a, r) => a + (r.bytes ?? 0), 0),
+    change30: measured.every((r) => r.change30 !== null)
+      ? measured.reduce((a, r) => a + (r.change30 ?? 0), 0)
+      : null,
+  };
+}
 
 function columns(first: string): Column<Row>[] {
   return [
@@ -29,7 +34,12 @@ function columns(first: string): Column<Row>[] {
       key: 'bytes',
       header: 'Volume',
       className: 'num nowrap',
-      cell: (r) => storageBytesText(r.bytes),
+      cell: (r) =>
+        r.bytes === null ? (
+          <span className="cell-muted">{STORAGE_LABELS.unmeasured}</span>
+        ) : (
+          storageBytesText(r.bytes)
+        ),
     },
     {
       key: 'change',
