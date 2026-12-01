@@ -29,6 +29,10 @@ l'index (métadonnées), l'ADR 0004 le journal d'audit ; ce dernier note que `it
   `message/rfc822`, nom de fichier fixe `message.eml` (aucune donnée personnelle dans le nom). Un
   message de l'ancien format (JSON Graph) est reconstruit : en-têtes principaux (De, À, Cc, Objet,
   Date, Message-ID, valeurs sans saut de ligne, mots encodés RFC 2047) et corps encodé en base 64.
+  Le SDK stocke encore ce format quand Exchange refuse le MIME d'un mail (brouillon, élément
+  système). De reprend l'expéditeur `sender` si `from` est vide ; À vaut
+  `undisclosed-recipients:;` sans destinataire visible ; Date reprend la création ou la dernière
+  modification à défaut d'envoi et de réception.
   Ses pièces jointes ne sont pas incluses (le contenu n'est pas lu) : l'en-tête de réponse
   `X-Backup365-Omitted-Attachments` donne leur nombre et le fichier porte
   `X-Backup365-Reconstructed: graph-json`.
