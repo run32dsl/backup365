@@ -254,7 +254,7 @@ describe('dossier de conformité : contenu', () => {
     expect(html).toContain('Recherche dans toutes les boîtes (3 résultats)');
     expect(html).toContain('Par : camille · Motif : Ticket INC-12345');
     expect(html).toContain('Chaque entrée est liée à la précédente');
-    expect(html).toContain('Totaux : 3 consultations, 2 exports, 3 restaurations');
+    expect(html).toContain('Totaux : 3 consultations, 1 export, 3 restaurations');
     expect(html).toContain('Diffusion limitée aux personnes habilitées.');
     // Ni connexion ni consultation du journal.
     expect(html).not.toContain('session');
@@ -305,7 +305,52 @@ describe('dossier de conformité : contenu', () => {
       accesses: { consultation: 0, export: 0, restauration: 0 },
     });
   });
+
+  it('liste exactement les accès du récapitulatif, sans sa propre trace', async () => {
+    const { app, audit } = await adminApp();
+    const summary = await app.inject(`/api/compliance/summary?from=2026-01-01&to=${TODAY}`);
+    const totals = summary.json<{ accesses: Record<string, number> }>().accesses;
+    const announced = Object.values(totals).reduce((a, b) => a + b, 0);
+    const body = (await generate(app)).json<ExportResult>();
+    const html = body.files[0]!.content;
+    const seqs = dossierSeqs(html);
+    expect(seqs).toHaveLength(announced);
+    expect(html).toContain(`${announced} accès et restaurations`);
+    const trace = await complianceTraces(audit);
+    expect(trace).toHaveLength(1);
+    expect(seqs).not.toContain(trace[0]);
+    expect(html).toContain(
+      `Cette génération est inscrite au journal d’audit (entrée n° ${trace[0]}).`,
+    );
+    // Le contrôle d'intégrité couvre la trace, et l'écran de résultat donne le même nombre.
+    expect(body.integrity.entries).toBe(trace[0]);
+    expect(html).toContain(`Entrées contrôlées : n° 1 à ${body.integrity.entries}.`);
+  });
+
+  it('liste un dossier généré auparavant comme un export, mais pas lui-même', async () => {
+    const { app, audit } = await adminApp();
+    await generate(app);
+    const html = (await generate(app)).json<ExportResult>().files[0]!.content;
+    const [second, first] = await complianceTraces(audit);
+    const seqs = dossierSeqs(html);
+    expect(seqs).toContain(first);
+    expect(seqs).not.toContain(second);
+    expect(html).toContain(`<td data-label="N°">${first}</td>`);
+    expect(html).toContain('Dossier de conformité');
+    expect(html).toContain('Totaux : 3 consultations, 2 exports, 3 restaurations');
+  });
 });
+
+/** Numéros des lignes de la section 3 du dossier HTML. */
+function dossierSeqs(html: string): number[] {
+  return [...html.matchAll(/<td data-label="N°">(\d+)<\/td>/g)].map((m) => Number(m[1]));
+}
+
+/** Numéros des traces de génération du dossier, du plus récent au plus ancien. */
+async function complianceTraces(audit: AuditLog): Promise<number[]> {
+  const page = await audit.list({ action: 'item.export', limit: 50, offset: 0 });
+  return page.items.filter((e) => e.resource === COMPLIANCE_RESOURCE).map((e) => e.seq);
+}
 
 describe('dossier de conformité : briques', () => {
   it('écarte toute entrée hors de la liste autorisée', () => {
@@ -353,8 +398,8 @@ describe('dossier de conformité : briques', () => {
     const { app } = await adminApp({ audit });
     const body = (await generate(app)).json<ExportResult>();
     const rows = body.files[2]!.content.split('\r\n').slice(1, -1);
-    // 1 001 consultations et la trace de l'export.
-    expect(rows).toHaveLength(1002);
+    // 1 001 consultations, sans la trace de l'export lui-même.
+    expect(rows).toHaveLength(1001);
     const seqs = rows.map((r) => Number(r.split(';')[0]));
     expect(new Set(seqs).size).toBe(seqs.length);
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b));

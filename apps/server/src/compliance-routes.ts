@@ -1,4 +1,4 @@
-import type { AuditEntry, AuditLog, BackupCatalog } from '@backup365/core';
+import type { AuditEntry, AuditEvent, AuditLog, BackupCatalog } from '@backup365/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { actorOf, auditEvent, recordDenied } from './audit-events.js';
 import {
@@ -63,6 +63,25 @@ async function readAccesses(
     .sort((a, b) => a.seq - b.seq)
     .map((e) => accessRow(e, sites))
     .filter((r): r is AccessRow => r !== null);
+}
+
+/** Numéro de la trace qui vient d'être inscrite, retrouvée parmi les exports de son auteur. */
+async function traceSeq(audit: AuditLog, event: AuditEvent): Promise<number | null> {
+  const page = await audit.list({
+    from: event.at,
+    actor: event.actor,
+    action: event.action,
+    limit: 50,
+    offset: 0,
+  });
+  const own = page.items.find(
+    (e) =>
+      e.at === event.at &&
+      e.resource === event.resource &&
+      e.target === event.target &&
+      e.reason === event.reason,
+  );
+  return own?.seq ?? null;
 }
 
 const day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
@@ -145,7 +164,9 @@ export function registerComplianceRoutes(app: FastifyInstance, options: Complian
       if (!period) return reply.code(400).send({ error: 'invalid_period' });
       const sheets = readPlans(reply);
       if (!sheets) return reply;
-      // Trace d'abord : si elle échoue, l'erreur part en 500 et aucun fichier n'est produit.
+      // Accès lus avant la trace : le dossier liste ceux annoncés par le récapitulatif, sans se
+      // lister lui-même. La trace précède tout fichier : si elle échoue, rien n'est produit.
+      const accesses = await readAccesses(audit, period, catalog);
       const event = auditEvent(req, 'item.export', COMPLIANCE_RESOURCE, {
         target: `from=${period.from};to=${period.to}`,
         reason,
@@ -161,7 +182,8 @@ export function registerComplianceRoutes(app: FastifyInstance, options: Complian
         reason,
         demo,
         plans: sheets.map((p) => p.sheet),
-        accesses: await readAccesses(audit, period, catalog),
+        accesses,
+        trace: await traceSeq(audit, event),
         integrity: { verification, last: last ? { seq: last.seq, hash: last.hash } : null },
       };
       const stamp = event.at.slice(0, 10);
