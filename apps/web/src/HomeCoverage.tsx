@@ -3,6 +3,7 @@ import { useState } from 'react';
 import {
   RUNS_HASH,
   completeRuns,
+  lateRunNotes,
   mailOnlyTypes,
   type RunEvent,
   type RunItem,
@@ -16,7 +17,7 @@ import {
   type ConnectionView,
 } from './ConfigurationBlock.js';
 import type { HomeData } from './HomeData.js';
-import type { PlanItem } from './plans.js';
+import type { PlanItem, SourcesReport } from './plans.js';
 import { RunAllDialog, launchedLabel } from './RunAllDialog.js';
 import { STATUS_HASH } from './routes.js';
 import { STORAGE_NEXT_TEXT } from './StorageBlocked.js';
@@ -267,9 +268,12 @@ export function LatestEvents({
   items,
   plans = [],
   names = new Map(),
+  sources = null,
   onRetry,
 }: {
   items: RunItem[] | 'loading' | 'error';
+  /** Rapport d'État des sources : une réussite qui laisse des sources en retard le dit (#702). */
+  sources?: SourcesReport | null;
   /** Plans déjà chargés par l'accueil : « 5 boîtes » et la cause d'un échec en dépendent. */
   plans?: readonly PlanItem[];
   /** Nom de chaque boîte, lu comme Activités : la source unique d'une exécution est nommée. */
@@ -295,7 +299,14 @@ export function LatestEvents({
             caption="Cinq dernières exécutions des plans"
             hideCaption
             // « Derniers événements » n'est montré qu'à l'administrateur.
-            columns={runColumns(names, boxPlans, planTypes, true, events)}
+            columns={runColumns(
+              names,
+              boxPlans,
+              planTypes,
+              true,
+              events,
+              lateRunNotes(events, plans, sources),
+            )}
             rows={events}
             rowKey={(r) => r.id}
           />
@@ -369,6 +380,7 @@ export function HomeCoverage({
           items={events}
           plans={Array.isArray(data.plans) ? data.plans : []}
           names={data.names}
+          sources={data.sources}
           onRetry={onRetryEvents}
         />
       )}

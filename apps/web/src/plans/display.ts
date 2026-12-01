@@ -151,10 +151,38 @@ export const UNIT_NAMES: Record<DataType, string> = {
 };
 
 /**
+ * Mot de la note : `late` (« en retard », à côté d'une pastille « En retard ») ou `unsaved`
+ * (« non sauvegardée », sous une exécution « Réussie » qui a laissé ces sources de côté, #702).
+ */
+export type LateWording = 'late' | 'unsaved';
+
+/** Noms de sources féminins : l'accord de « non sauvegardée ». */
+const FEMININE = new Set(['boîte', 'source']);
+
+/** `en retard`, ou `non sauvegardé` accordé au nom des sources (`unit`) et à leur nombre. */
+function lateWord(wording: LateWording, unit: string, n: number): string {
+  if (wording === 'late') return 'en retard';
+  return `non sauvegardé${FEMININE.has(unit) ? 'e' : ''}${n > 1 ? 's' : ''}`;
+}
+
+/**
+ * Le plan couvre la source : un de ses services et, s'il est restreint, sa sélection ; faux pour
+ * un plan restreint dont la sélection n'est pas connue (opérateur).
+ */
+export function coversSource(
+  plan: { dataTypes?: readonly DataType[]; scope?: PlanScope; selection?: readonly string[] },
+  row: StatusReport['rows'][number],
+): boolean {
+  if (!(plan.dataTypes ?? []).includes(serviceOf(row))) return false;
+  return plan.scope !== 'selection' || (plan.selection ?? []).includes(row.sourceId);
+}
+
+/**
  * Note d'un plan en retard dont la dernière réussite est récente : le retard vient de sources.
  * Une source est nommée avec sa dernière réussite ; au-delà, le décompte et `seeSources`.
  * `undefined` si la réussite du plan est elle-même trop ancienne (`lateNote` le dit alors) ou si
- * aucune source de ses services n'est en retard.
+ * aucune source de ses services n'est en retard. Seule fonction de ce texte : État des sources,
+ * Plans, l'Accueil et Activités l'appellent (#702).
  */
 export function lateSourcesNote(
   plan: {
@@ -164,6 +192,7 @@ export function lateSourcesNote(
     lastSuccessAt: string | null;
   },
   report: SourcesReport | null | undefined,
+  wording: LateWording = 'late',
 ): { text: string; seeSources: boolean } | undefined {
   if (!report || plan.lastSuccessAt === null) return undefined;
   const age = Date.parse(report.generatedAt) - Date.parse(plan.lastSuccessAt);
@@ -172,15 +201,12 @@ export function lateSourcesNote(
   // Un périmètre restreint ne compte que ses sources ; sans la sélection (opérateur), on ne
   // devine pas : la note d'origine reste.
   if (plan.scope === 'selection' && plan.selection === undefined) return undefined;
-  const picked = plan.scope === 'selection' ? new Set(plan.selection) : null;
-  const own = report.rows.filter(
-    (r) => types.includes(serviceOf(r)) && (picked === null || picked.has(r.sourceId)),
-  );
+  const own = report.rows.filter((r) => coversSource(plan, r));
   const late = own.filter((r) => effectiveState(r) !== 'ok');
   const [first] = late;
   if (!first) return undefined;
   const unit = types.length === 1 && types[0] ? UNIT_NAMES[types[0]] : 'source';
-  const count = `${plural(late.length, unit)} sur ${own.length} en retard`;
+  const count = `${plural(late.length, unit)} sur ${own.length} ${lateWord(wording, unit, late.length)}`;
   if (late.length > 1) return { text: count, seeSources: true };
   const at = first.lastSnapshotAt ? dateTimeOf(first.lastSnapshotAt) : '';
   return {
@@ -233,10 +259,17 @@ export function runFlashText(
 export const lastRunLabel = (plan: PlanItem): string =>
   runLabel(plan.lastRun, plan.compliance.lastRestorePointAt === null);
 
-/** Libellé d'une dernière exécution ; `noRestorePoint` : aucun point de restauration n'existe. */
-export function runLabel(run: PlanItem['lastRun'] | undefined, noRestorePoint: boolean): string {
+/**
+ * Libellé d'une dernière exécution ; `noRestorePoint` : aucun point de restauration n'existe.
+ * `byStart` : datée par son début, l'heure de l'Accueil et d'Activités (#702) ; sinon par sa fin.
+ */
+export function runLabel(
+  run: PlanItem['lastRun'] | undefined,
+  noRestorePoint: boolean,
+  byStart = false,
+): string {
   if (!run) return 'Pas encore sauvegardé';
-  const at = dateTimeOf(run.finishedAt ?? run.startedAt);
+  const at = dateTimeOf(byStart ? run.startedAt : (run.finishedAt ?? run.startedAt));
   if (run.status !== 'success') return `Échec, ${at}`;
   // Même constat que la pastille « En attente » : rien copié n'est pas une réussite.
   if (run.noSnapshotReason !== null || noRestorePoint) {

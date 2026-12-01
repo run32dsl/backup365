@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { RUNS_MESSAGES } from './activities/runs.js';
 import { connectionLine, useConfiguration } from './ConfigurationBlock.js';
-import { dateTimeOf, quoted, workloadLabel } from './format.js';
+import { dateTimeOf, quoted } from './format.js';
 import { HomeCoverage, homeReading } from './HomeCoverage.js';
 import { useHomeData } from './HomeData.js';
+import { lateMessage, latePlanNames } from './homeLate.js';
 import { ReportFailureNotice } from './reports/ReportFailureNotice.js';
 import { HomeAlerts } from './StorageBlocked.js';
 import { SEE_STORAGE_PROTECTION, goToStorage } from './status/StorageCheck.js';
@@ -53,19 +54,8 @@ export function backupMessage(state: Overview): string {
   return MESSAGES[state.state];
 }
 
-/** Phrase du retard : une sauvegarde est nommée, plusieurs sont résumées par service. */
-export function lateMessage(late: Overview['lateBackups']): string {
-  const [first] = late;
-  if (!first) return '';
-  if (late.length === 1) {
-    const at = dateTimeOf(first.lastSnapshotAt);
-    return `1 sauvegarde en retard : ${workloadLabel(first.service)}, ${first.name}${at && `, dernière réussite le ${at} UTC`}.`;
-  }
-  const services = (['mail', 'onedrive', 'sharepoint'] as const)
-    .filter((s) => late.some((l) => l.service === s))
-    .map(workloadLabel);
-  return `${late.length} sauvegardes en retard (${services.join(', ')}).`;
-}
+// Phrase du retard de la carte « Sauvegarde », avec le plan qui la couvre (#702).
+export { lateMessage, latePlanNames } from './homeLate.js';
 
 /** `il y a 3 h`, `il y a 2 j` : le jour, jamais la semaine ni le mois. */
 export function agoLabel(iso: string, now: number): string {
@@ -202,9 +192,12 @@ export function OverviewView({
   connection = null,
   interruptedSince = null,
   storageBlocked = false,
+  latePlans = [],
 }: {
   state: OverviewState;
   admin: boolean;
+  /** Plans de la seule sauvegarde en retard : la carte « Sauvegarde » les nomme (#702). */
+  latePlans?: readonly string[];
   /** Ligne secondaire de la carte « Sauvegarde » (administrateur, connexion configurée). */
   connection?: string | null;
   /** Connexion Microsoft 365 interrompue : pastille « Interrompue », dite sous le `h1` (#622). */
@@ -252,7 +245,7 @@ export function OverviewView({
         </div>
         {/* Stockage et connexion sont dits sous le `h1` : ici, échecs et retards (#616, #622). */}
         {backupMessage(state) && <p>{backupMessage(state)}</p>}
-        {isLate && <p>{lateMessage(state.lateBackups)}</p>}
+        {isLate && <p>{lateMessage(state.lateBackups, latePlans)}</p>}
         {connection && <p className="overview-connection">{connection}</p>}
         <BackupAction
           state={state.state}
@@ -382,6 +375,11 @@ export function Home({ admin = false }: { admin?: boolean }) {
         connection={admin ? connectionLine(config) : null}
         interruptedSince={since}
         storageBlocked={blocked}
+        latePlans={
+          typeof overview === 'object' && Array.isArray(data.plans)
+            ? latePlanNames(overview.lateBackups, data.plans, data.sources)
+            : []
+        }
       />
       {/* Problème secondaire : sous les cartes, le haut de l'Accueil reste à l'état des sauvegardes. */}
       <ReportFailureNotice enabled={admin} />

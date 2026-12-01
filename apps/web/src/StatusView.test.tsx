@@ -327,12 +327,14 @@ describe('StatusView', () => {
       expect(never).toContain('<small class="state-note">Aucune sauvegarde réussie</small>');
       const failed = html(plans('failed', failedRun));
       const table = failed.slice(failed.indexOf('Plans en retard ou en échec'));
-      expect(table).toContain('Échec, 24/11/2026 18:03');
+      // Datée par son début, l'heure de l'Accueil et d'Activités (#702).
+      expect(table).toContain('Échec, 24/11/2026 18:00');
+      expect(table).not.toContain('18:03');
       expect(table).toContain('Aucune sauvegarde réussie');
       expect(table).not.toContain('15:03');
       expect(table).not.toContain('Dernière réussite');
       const old = html(plans('late', { ...failedRun, status: 'success' }, '2026-11-20T00:00:00Z'));
-      expect(old).toContain('Réussie, 24/11/2026 18:03');
+      expect(old).toContain('Réussie, 24/11/2026 18:00');
       expect(old).toContain('Dernière sauvegarde plus ancienne que prévu');
     });
 

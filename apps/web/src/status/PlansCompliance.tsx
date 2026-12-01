@@ -14,11 +14,12 @@ const hasBackupsOf = (p: PlanEntry, rows: readonly Row[]): boolean =>
 const planColumns = (report: StatusReport): Column<PlanEntry>[] => [
   { header: 'Plan', className: 'card-title', cell: (p) => <a href={PLANS_HASH}>{p.name}</a> },
   // Même texte que la liste des plans (hors « Rien copié » sans point de restauration, que ce
-  // rapport ne porte pas) : la dernière exécution du plan, jamais une date de service.
+  // rapport ne porte pas) : la dernière exécution du plan, jamais une date de service. Datée par
+  // son début, comme l'Accueil et Activités (#702).
   {
     header: 'Dernière exécution (UTC)',
     className: 'card-hidden',
-    cell: (p) => runLabel(p.lastRun, false),
+    cell: (p) => runLabel(p.lastRun, false, true),
   },
   {
     header: 'État',
@@ -42,7 +43,7 @@ const planColumns = (report: StatusReport): Column<PlanEntry>[] => [
     className: 'card-only',
     cell: (p) =>
       cardLine([
-        `Dernière exécution : ${p.lastRun ? `${runLabel(p.lastRun, false)} UTC` : 'aucune'}`,
+        `Dernière exécution : ${p.lastRun ? `${runLabel(p.lastRun, false, true)} UTC` : 'aucune'}`,
       ]),
   },
 ];

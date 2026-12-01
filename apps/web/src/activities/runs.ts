@@ -2,6 +2,8 @@ import type { FailureCause } from '@backup365/core';
 import { requestError } from '../apiError.js';
 import { failureText } from '../failureText.js';
 import { NBSP } from '../format.js';
+import { lateSourcesNote, type SourcesReport } from '../plans/display.js';
+import type { PlanItem } from '../plans/model.js';
 import type { PillStatus } from '../ui/index.js';
 
 /** Page « Activités › Sauvegardes » : l'historique des exécutions des plans. */
@@ -224,6 +226,46 @@ export function adviceRunIds(
     ids.add(r.id);
   }
   return ids;
+}
+
+/**
+ * La ligne est la dernière exécution du plan (`GET /api/plans`), réussie : son début tombe entre
+ * le début et la fin de la ligne, qui réunit les sources d'un même lancement.
+ */
+function isLastRun(r: RunEvent, last: PlanItem['lastRun']): boolean {
+  if (last?.status !== 'success') return false;
+  const at = Date.parse(last.startedAt);
+  return Date.parse(r.startedAt) <= at && at <= Date.parse(r.finishedAt ?? r.startedAt);
+}
+
+/**
+ * Notes des exécutions réussies qui laissent des sources en retard (#702) : la ligne de la
+ * dernière exécution de chaque plan « En retard », si elle est réussie, reçoit la note d'État des
+ * sources (`lateSourcesNote`, même donnée), au mot « non sauvegardée ». Clé : `RunEvent.id`.
+ */
+export function lateRunNotes(
+  rows: readonly RunEvent[],
+  plans: readonly PlanItem[],
+  sources: SourcesReport | null | undefined,
+): Map<number, string> {
+  const notes = new Map<number, string>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.result === 'running' || seen.has(r.planId)) continue;
+    seen.add(r.planId);
+    const plan = plans.find((p) => p.id === r.planId);
+    // Un plan connu sans conformité (réponse partielle) n'a pas de note.
+    if (r.result !== 'success' || plan?.compliance?.state !== 'late') continue;
+    // Seulement la dernière exécution du plan, même si la liste est filtrée ou tronquée.
+    if (!isLastRun(r, plan.lastRun)) continue;
+    const note = lateSourcesNote(
+      { ...plan, lastSuccessAt: plan.compliance.lastSuccessAt },
+      sources,
+      'unsaved',
+    );
+    if (note) notes.set(r.id, note.text);
+  }
+  return notes;
 }
 
 /** « moins d'une minute », « 14 min », « 1 h 05 » ; « — » sans durée. */
