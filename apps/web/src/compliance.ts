@@ -6,7 +6,7 @@ import { failureOf } from './session.js';
 /** Ancre de la vue « Conformité » (Réglages, administrateurs). */
 export const COMPLIANCE_HASH = '#/conformite';
 
-/** Période des accès et restaurations : jours UTC inclus, `AAAA-MM-JJ`. */
+/** Période des consultations, exports et restaurations : jours UTC inclus, `AAAA-MM-JJ`. */
 export interface Period {
   from: string;
   to: string;
@@ -39,7 +39,7 @@ export const COMPLIANCE_LABELS = {
   title: 'Dossier de conformité',
   intro: 'Dossier de conformité : ce qui est sauvegardé, combien de temps, et qui y a accédé.',
   steps: ['Période', 'Motif', 'Vérifier'],
-  periodLegend: 'Période des accès et restaurations',
+  periodLegend: 'Période des consultations, exports et restaurations',
   periodHelp: 'Les plans de protection sont décrits tels qu’ils sont aujourd’hui.',
   from: 'Du',
   to: 'Au',
@@ -62,7 +62,7 @@ export const COMPLIANCE_LABELS = {
   unknown: 'Vérifiez le journal d’audit avant de réessayer.',
   html: 'Télécharger le dossier (HTML)',
   plansCsv: 'Plans (CSV)',
-  accessCsv: 'Accès et restaurations (CSV)',
+  accessCsv: 'Consultations, exports et restaurations (CSV)',
   personal:
     'Ces fichiers contiennent des données personnelles : réservez-les aux personnes habilitées.',
   notKept: 'Ils ne sont pas conservés par la console : téléchargez-les avant de fermer.',

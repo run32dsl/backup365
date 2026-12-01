@@ -44,11 +44,18 @@ export function totalsSentence(rows: readonly AccessRow[]): string {
   return `${plural(t.consultation, 'consultation')}, ${plural(t.export, 'export')}, ${plural(t.restauration, 'restauration')}`;
 }
 
-/** Phrase du contrôle d'intégrité, reprise par le document et par l'écran. */
+/**
+ * Entrées couvertes par le contrôle, désignées par leurs numéros : la même borne N que la section 4
+ * du dossier et, sans écriture concurrente, le numéro de la trace de cette génération (#716).
+ */
+const entriesChecked = (n: number): string =>
+  n === 1 ? 'entrée n° 1 contrôlée' : `entrées n° 1 à ${n} contrôlées`;
+
+/** Phrase du contrôle d'intégrité, reprise par l'écran de résultat. */
 export function integritySentence(d: Pick<Dossier, 'integrity'>): string {
   const v = d.integrity.verification;
   return v.ok
-    ? `Journal d’audit intact : ${plural(v.entries, 'entrée contrôlée', 'entrées contrôlées')}.`
+    ? `Journal d’audit intact : ${entriesChecked(v.entries)}.`
     : `Intégrité du journal non démontrée. Première anomalie : entrée n° ${v.brokenAt}.`;
 }
 
@@ -149,7 +156,7 @@ export function renderDossierHtml(d: Dossier): string {
     missing > 0
       ? `<span class="warn"><span aria-hidden="true">⚠ </span>${plural(missing, 'justification manquante', 'justifications manquantes')}</span>`
       : `${plural(d.plans.length, 'plan décrit', 'plans décrits')}`,
-    `${plural(d.accesses.length, 'accès et restauration', 'accès et restaurations')}`,
+    `${plural(d.accesses.length, 'consultation, export ou restauration', 'consultations, exports et restaurations')}`,
   ].join(' · ');
   const plans =
     d.plans.length === 0
