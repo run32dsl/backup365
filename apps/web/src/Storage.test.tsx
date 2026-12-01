@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { navEntries, screenFor } from './app/routing.js';
 import { targetView } from './auditLabels.js';
-import { StorageContent } from './StoragePage.js';
+import { StorageContent, StoragePage } from './StoragePage.js';
 import { HomeAlerts } from './StorageBlocked.js';
 import {
   STORAGE_LABELS,
@@ -15,7 +15,7 @@ import {
   type StorageView,
 } from './storage.js';
 import { axisMax, chartPoints, chartSummary } from './storage/StorageChart.js';
-import { StorageFillAlertView } from './storage/StorageFillAlert.js';
+import { StorageFillAlertView, goToUsage } from './storage/StorageFillAlert.js';
 
 const noop = () => undefined;
 /** Espaces insécables rendus ordinaires, pour comparer aux textes de la maquette. */
@@ -193,11 +193,23 @@ describe('accueil', () => {
     saturation: { kind: 'date' as const, day: '2027-03-30', days: 120 },
   };
 
-  it('avertit l’administrateur avec les chiffres et « Voir la consommation »', () => {
+  it('avertit l’administrateur avec les chiffres et « Voir l’occupation du stockage »', () => {
     const html = plain(renderToStaticMarkup(<StorageFillAlertView alert={alert} admin />));
     expect(html).toContain('Stockage à 82 %');
     expect(html).toContain('Saturation estimée le 30/03/2027.');
-    expect(html).toContain('Voir la consommation');
+    expect(html).toMatch(/<button[^>]*>Voir l’occupation du stockage<\/button>/u);
+    expect(html).not.toContain('Voir le stockage');
+  });
+
+  it('« Voir l’occupation du stockage » ouvre la vue Stockage, onglet actif (#678)', () => {
+    const location = { hash: '#/' };
+    goToUsage(location);
+    expect(location.hash).toBe('#/stockage');
+    expect(screenFor(location.hash, true)).toBe('storage');
+    const page = renderToStaticMarkup(<StoragePage />);
+    expect(page.match(/aria-current="page"/gu)).toHaveLength(1);
+    expect(page).toContain('<a href="#/stockage" aria-current="page">Stockage</a>');
+    expect(page).toContain('<h1>Stockage</h1>');
   });
 
   it('avertit un opérateur sans chiffre ni lien, et dit « plein » à 100 %', () => {
@@ -206,7 +218,7 @@ describe('accueil', () => {
     );
     expect(warning).toContain(STORAGE_LABELS.operatorWarning);
     expect(warning).not.toContain('%');
-    expect(warning).not.toContain('Voir la consommation');
+    expect(warning).not.toContain(STORAGE_LABELS.seeUsage);
     const full = renderToStaticMarkup(
       <StorageFillAlertView alert={{ level: 'full' }} admin={false} />,
     );

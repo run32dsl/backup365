@@ -155,14 +155,17 @@ describe('Home, blocked storage (#612)', () => {
         />,
       );
       const card = html.slice(0, html.indexOf('overview-plans'));
-      expect(card).toMatch(/<button[^>]*class="btn btn-primary"[^>]*>Voir le stockage<\/button>/u);
+      expect(card).toMatch(
+        /<button[^>]*class="btn btn-primary"[^>]*>Voir la protection du stockage<\/button>/u,
+      );
+      expect(card).not.toContain('Voir le stockage');
       expect(card).not.toContain('Voir la conduite à tenir');
       expect(card).not.toContain('Voir les sources');
     }
     const location = { hash: '#/' };
     goToStorage(location);
     expect(location.hash).toBe('#/sources');
-    // La section « Stockage » d'État des sources prend alors le focus, une seule fois.
+    // La section « Protection du stockage » d'État des sources prend alors le focus, une seule fois.
     const title = { scrollIntoView: vi.fn(), focus: vi.fn() };
     expect(revealStorage(title)).toBe(true);
     expect(title.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });

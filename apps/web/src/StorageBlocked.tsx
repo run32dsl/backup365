@@ -9,7 +9,7 @@ import {
 import type { PlanItem } from './plans.js';
 import { fetchStatus } from './status.js';
 import { OBJECT_LOCK, unlockedPlans } from './status/ObjectLock.js';
-import { CONDITIONAL_WRITES, goToStorage } from './status/StorageCheck.js';
+import { CONDITIONAL_WRITES, SEE_STORAGE_PROTECTION, goToStorage } from './status/StorageCheck.js';
 import { StorageFillAlert } from './storage/StorageFillAlert.js';
 import { Alert, Button } from './ui/index.js';
 
@@ -141,7 +141,7 @@ export function HomeAlerts({
 
 /**
  * Avertissement de l'Accueil (#652) : un plan exige des sauvegardes verrouillées, le stockage ne
- * les verrouille pas. La sauvegarde part quand même ; « Voir le stockage » ouvre l'explication.
+ * les verrouille pas. La sauvegarde part quand même ; « Voir la protection du stockage » ouvre l'explication.
  */
 export function LockRequiredAlert({ names }: { names: readonly string[] }) {
   return (
@@ -150,7 +150,7 @@ export function LockRequiredAlert({ names }: { names: readonly string[] }) {
       title={OBJECT_LOCK.requiredTitle}
       action={
         <Button variant="secondary" onClick={() => goToStorage()}>
-          Voir le stockage
+          {SEE_STORAGE_PROTECTION}
         </Button>
       }
     >

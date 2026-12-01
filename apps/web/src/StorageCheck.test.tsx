@@ -1,7 +1,7 @@
 import type { StatusReport } from '@backup365/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CONDITIONAL_WRITES } from './status/StorageCheck.js';
+import { CONDITIONAL_WRITES, STORAGE_PROTECTION_TITLE } from './status/StorageCheck.js';
 import { StatusView } from './StatusView.js';
 
 const report: StatusReport = {
@@ -12,7 +12,7 @@ const report: StatusReport = {
 };
 const view = (storage?: StatusReport['storage']) =>
   renderToStaticMarkup(<StatusView state={storage ? { ...report, storage } : report} />);
-/** Texte affiché par la seule section « Stockage », sans balises. */
+/** Texte affiché par la seule section « Protection du stockage », sans balises. */
 const storageText = (storage: StatusReport['storage']) =>
   (
     view(storage).split('<section class="status-section" aria-labelledby="storage-title">')[1] ?? ''
@@ -26,7 +26,7 @@ describe('Sources page: storage section in product words (issues #567, #576)', (
     for (const text of Object.values(CONDITIONAL_WRITES)) expect(text).not.toMatch(JARGON);
     for (const conditionalWrites of STATES) {
       const text = storageText({ conditionalWrites });
-      expect(text).toContain('Stockage');
+      expect(text).toContain(STORAGE_PROTECTION_TITLE);
       expect(text).not.toMatch(JARGON);
       expect(text).not.toMatch(/not_probed|supported|ignored/u);
     }
@@ -34,7 +34,9 @@ describe('Sources page: storage section in product words (issues #567, #576)', (
 
   it('shows a compliant storage with an icon + text pill, without a warning', () => {
     const html = view({ conditionalWrites: 'supported' });
-    expect(html).toContain('<h2 id="storage-title" tabindex="-1">Stockage</h2>');
+    expect(html).toContain('<h2 id="storage-title" tabindex="-1">Protection du stockage</h2>');
+    // « Stockage » seul nomme la vue Sources › Stockage, jamais un titre de section ici (#678).
+    expect(html).not.toMatch(/<h[1-6][^>]*>Stockage<\/h[1-6]>/u);
     expect(html).toMatch(/<span aria-hidden="true">✔<\/span> À jour/u);
     expect(html).toContain(CONDITIONAL_WRITES.supported);
     expect(html).not.toContain('alert-warning');
@@ -102,7 +104,7 @@ describe('Sources page: storage section in product words (issues #567, #576)', (
       banner.indexOf('1 plan en échec et 1 sauvegarde en échec.'),
     );
     expect(banner).toContain(CONDITIONAL_WRITES.before);
-    // La section « Stockage » précède « Services ».
+    // La section « Protection du stockage » précède « Services ».
     expect(html.indexOf('storage-title')).toBeGreaterThan(0);
     expect(html.indexOf('storage-title')).toBeLessThan(html.indexOf('services-title'));
     expect(html).not.toMatch(/stockage à vérifier/iu);
@@ -130,6 +132,6 @@ describe('Sources page: storage section in product words (issues #567, #576)', (
   });
 
   it('shows no storage section when the server sends none (other role, no storage)', () => {
-    expect(view()).not.toContain('Stockage');
+    expect(view()).not.toContain(STORAGE_PROTECTION_TITLE);
   });
 });

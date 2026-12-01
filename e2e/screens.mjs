@@ -774,19 +774,20 @@ export const SCREENS = [
       await page.reload();
       await page.getByRole('alert').getByText(STORAGE_BLOCKED).waitFor();
       await page.getByText('Aucune sauvegarde ne partira tant que le stockage').waitFor();
-      await page.getByRole('button', { name: 'Voir le stockage' }).waitFor();
+      await page.getByRole('button', { name: 'Voir la protection du stockage' }).waitFor();
     },
   },
   {
-    // « Voir le stockage » (#616) : État des sources, la section « Stockage » à l'écran et focalisée.
+    // « Voir la protection du stockage » (#616, #678) : État des sources, la section
+    // « Protection du stockage » à l'écran et focalisée.
     name: 'accueil-voir-le-stockage',
     hash: '#/',
     role: 'admin',
     prepare: async (page) => {
       await blockStorage(page);
       await page.reload();
-      await page.getByRole('button', { name: 'Voir le stockage' }).click();
-      const title = page.getByRole('heading', { name: 'Stockage', exact: true });
+      await page.getByRole('button', { name: 'Voir la protection du stockage' }).click();
+      const title = page.getByRole('heading', { name: 'Protection du stockage', exact: true });
       await title.waitFor();
       await page.waitForFunction(() => document.activeElement?.id === 'storage-title');
     },
@@ -1476,7 +1477,7 @@ export const SCREENS = [
     },
   },
   {
-    // Stockage bloqué (issues #567, #612) : bandeau d'erreur en tête, section « Stockage » juste dessous.
+    // Stockage bloqué (issues #567, #612) : bandeau d'erreur en tête, section « Protection du stockage » juste dessous.
     name: 'sources-stockage-sans-ecritures-conditionnelles',
     hash: '#/sources',
     role: 'admin',
@@ -1484,7 +1485,7 @@ export const SCREENS = [
       await blockStorage(page);
       await page.reload();
       await page.getByRole('alert').first().getByText(STORAGE_BLOCKED, { exact: true }).waitFor();
-      await page.getByRole('heading', { name: 'Stockage' }).waitFor();
+      await page.getByRole('heading', { name: 'Protection du stockage', exact: true }).waitFor();
     },
   },
   {
@@ -2339,6 +2340,18 @@ export const SCREENS = [
     prepare: async (page) => {
       await page.getByText('Stockage à 82 %').waitFor();
       await page.getByRole('heading', { name: 'Prochaine sauvegarde', level: 2 }).waitFor();
+    },
+  },
+  {
+    // « Voir l’occupation du stockage » (#678) : la vue Stockage, son onglet actif.
+    name: 'accueil-voir-l-occupation-du-stockage',
+    hash: '#/',
+    role: 'admin',
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Voir l’occupation du stockage' }).click();
+      await page.getByRole('heading', { name: 'Stockage', level: 1 }).waitFor();
+      await page.locator('a[href="#/stockage"][aria-current="page"]').waitFor();
+      await page.getByRole('heading', { name: 'Par plan de protection' }).waitFor();
     },
   },
   {
