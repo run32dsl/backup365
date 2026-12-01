@@ -80,7 +80,10 @@ export function StorageTables({ view }: { view: StorageView }) {
   );
 }
 
-/** « Voir les mesures en tableau » : toutes les valeurs du graphique, de la plus récente à la plus ancienne. */
+/**
+ * « Voir les mesures en tableau » : toutes les valeurs du graphique, de la plus récente à la plus
+ * ancienne. Deux ou trois colonnes sans action : reste un tableau sous 900 px (#692).
+ */
 export function MeasuresTable({
   points,
   capacity,
@@ -90,7 +93,13 @@ export function MeasuresTable({
 }) {
   const rows = [...points].reverse();
   const cols: Column<(typeof rows)[number]>[] = [
-    { key: 'day', header: 'Date', rowHeader: true, cell: (p) => storageDayText(p.day) },
+    {
+      key: 'day',
+      header: 'Date',
+      rowHeader: true,
+      // Dans un `span` : l'en-tête de ligne remet `white-space: normal` (« 01/12/ » puis « 2026 »).
+      cell: (p) => <span className="nowrap">{storageDayText(p.day)}</span>,
+    },
     {
       key: 'used',
       header: 'Place occupée',
@@ -109,7 +118,13 @@ export function MeasuresTable({
   return (
     <details className="storage-measures">
       <summary>{STORAGE_LABELS.seeTable}</summary>
-      <DataTable caption="Mesures quotidiennes" columns={cols} rows={rows} rowKey={(p) => p.day} />
+      <DataTable
+        caption="Mesures quotidiennes"
+        className="table-keep"
+        columns={cols}
+        rows={rows}
+        rowKey={(p) => p.day}
+      />
     </details>
   );
 }
