@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { scheduleWindowLabel, type DataType } from '@backup365/core';
+import { scheduleWindowLabel, type DataType, type StatusReport } from '@backup365/core';
 import { describe, expect, it } from 'vitest';
 import { DeleteForm } from './plans/DeleteDialog.js';
 import { PlanRecap } from './plans/PlanRecap.js';
@@ -7,11 +7,14 @@ import { withAddresses, withNowrapDate } from './plans/planColumns.js';
 import { PlansListView } from './plans/PlansListView.js';
 import { PlanWizard } from './plans/wizard/PlanWizard.js';
 import { AUDIT_REMINDER } from './RestoreJourney.js';
+import { quoted } from './format.js';
+import { PlansCompliance } from './status/PlansCompliance.js';
 import { Alert } from './ui/index.js';
 import {
   complianceView,
   createdMessage,
   deletePlan,
+  failureBanner,
   emptyForm,
   fetchMailboxes,
   formFromPlan,
@@ -261,15 +264,15 @@ describe('list labels', () => {
   });
 
   it('describes the last run', () => {
-    expect(lastRunLabel(plan)).toBe('Réussie, 14/11/2026 06:00');
+    expect(lastRunLabel(plan)).toBe('Réussie, 14/11/2026 05:59');
     expect(lastRunLabel({ ...plan, lastRun: { ...plan.lastRun!, status: 'failed' } })).toBe(
-      'Échec, 14/11/2026 06:00',
+      'Échec, 14/11/2026 05:59',
     );
     // Rien copié : jamais «\u202FRéussie\u202F».
     const empty = { ...plan.compliance, lastRestorePointAt: null };
     const emptyRun = { ...plan.lastRun!, noSnapshotReason: 'no_content' as const };
-    expect(lastRunLabel({ ...plan, lastRun: emptyRun })).toBe('Rien copié, 14/11/2026 06:00');
-    expect(lastRunLabel({ ...plan, compliance: empty })).toBe('Rien copié, 14/11/2026 06:00');
+    expect(lastRunLabel({ ...plan, lastRun: emptyRun })).toBe('Rien copié, 14/11/2026 05:59');
+    expect(lastRunLabel({ ...plan, compliance: empty })).toBe('Rien copié, 14/11/2026 05:59');
     expect(complianceView({ ...plan, compliance: empty }).status).toBe('pending');
     expect(complianceView({ ...plan, compliance: empty, lastRun: emptyRun })).toEqual({
       status: 'pending',
@@ -427,7 +430,7 @@ describe('PlansListView', () => {
 
   it('keeps the date and time of the last run on one line, whatever the font (#696)', () => {
     expect(renderToStaticMarkup(<>{withNowrapDate(lastRunLabel(plan))}</>)).toBe(
-      'Réussie, <span class="nowrap">14/11/2026 06:00</span>',
+      'Réussie, <span class="nowrap">14/11/2026 05:59</span>',
     );
     expect(renderToStaticMarkup(<>{withNowrapDate('Pas encore sauvegardé')}</>)).toBe(
       'Pas encore sauvegardé',
@@ -954,5 +957,64 @@ describe('PlanRecap', () => {
     expect(html).toContain('<dt>Plan</dt><dd>Messagerie Direction</dd>');
     expect(html).toContain('<dt>Périmètre</dt>');
     expect(html.match(/Messagerie Direction/g)).toHaveLength(1);
+  });
+});
+
+describe('Dernière exécution datée par son début sur tous les écrans (#704)', () => {
+  const long: PlanItem = {
+    ...plan,
+    name: 'OneDrive et SharePoint Services',
+    lastRun: {
+      status: 'success',
+      startedAt: '2026-12-01T03:53:00.000Z',
+      finishedAt: '2026-12-01T04:53:00.000Z',
+      noSnapshotReason: null,
+    },
+  };
+
+  it('shows the start time in Plans, in the failure banner and in État des sources', () => {
+    const html = list([long], true);
+    expect(html).toContain('Réussie, <span class="nowrap">01/12/2026 03:53</span>');
+    expect(html).not.toContain('04:53');
+
+    const failed: PlanItem = {
+      ...long,
+      compliance: { ...long.compliance, state: 'failed' },
+      lastRun: { ...long.lastRun!, status: 'failed', failureCause: 'backup_errors' },
+    };
+    expect(failureBanner(failed, true).title).toBe(
+      `Échec de ${quoted(long.name)} le 01/12/2026 03:53 UTC`,
+    );
+    expect(list([failed], true)).not.toContain('04:53');
+
+    const status = renderToStaticMarkup(
+      <PlansCompliance
+        report={
+          {
+            rows: [],
+            maxAgeHours: 24,
+            generatedAt: '2026-12-01T06:00:00.000Z',
+            plans: {
+              counts: { compliant: 0, late: 1, failed: 0 },
+              nonCompliant: [
+                {
+                  id: long.id,
+                  name: long.name,
+                  dataTypes: long.dataTypes,
+                  state: 'late',
+                  lastSuccessAt: long.compliance.lastSuccessAt,
+                  lastRun: long.lastRun,
+                },
+              ],
+            },
+          } as unknown as StatusReport
+        }
+      />,
+    );
+    expect(lastRunLabel(long)).toBe('Réussie, 01/12/2026 03:53');
+    expect(status).toContain(lastRunLabel(long));
+    // Carte mobile d'État des sources : même heure.
+    expect(status).toMatch(/Dernière exécution\s:\sRéussie,\s01\/12\/2026\s03:53\sUTC/);
+    expect(status).not.toContain('04:53');
   });
 });

@@ -245,8 +245,7 @@ describe('Accueil, carte « Sauvegarde »', () => {
 describe('État des sources : même heure que l’Accueil et Activités', () => {
   it('dates the last run by its start', () => {
     const last = plan({}).lastRun;
-    expect(runLabel(last, false, true)).toBe('Réussie, 01/12/2026 03:15');
-    expect(runLabel(last, false)).toBe('Réussie, 01/12/2026 04:15');
+    expect(runLabel(last, false)).toBe('Réussie, 01/12/2026 03:15');
   });
 
   it('shows 03:15 under « Dernière exécution (UTC) »', () => {
