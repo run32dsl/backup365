@@ -71,7 +71,7 @@ tr{break-inside:avoid}thead{display:table-header-group}
 footer{margin-top:2rem;padding-top:.75rem;border-top:1px solid var(--line);color:var(--muted)}
 @media screen and (max-width:900px){
  body{padding:1rem}dl{grid-template-columns:1fr}dt{margin-top:.5rem}
- table,tbody,tr,td{display:block;width:100%}thead{position:absolute;left:-9999px}
+ table,tbody,tr,td,caption{display:block;width:100%}thead{position:absolute;left:-9999px}
  tr{border:1px solid var(--line);border-radius:6px;margin:0 0 .75rem;padding:.5rem}
  td,td:nth-child(-n+2),td:nth-child(4){border:0;padding:.15rem 0;display:grid;grid-template-columns:7rem 1fr;gap:.5rem;white-space:normal}
  td::before{content:attr(data-label);font-weight:600}

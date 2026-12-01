@@ -260,6 +260,14 @@ describe('dossier de conformité : contenu', () => {
     expect(html).not.toContain('session');
   });
 
+  it('affiche la légende des accès en bloc sous 900 px, pas en colonne de caractères', async () => {
+    const { app } = await adminApp();
+    const html = (await generate(app)).json<ExportResult>().files[0]!.content;
+    const mobile = /@media screen and \(max-width:900px\)\{([\s\S]*?)\n\}/.exec(html)?.[1] ?? '';
+    expect(mobile).not.toBe('');
+    expect(mobile).toMatch(/(^|[,\s])caption[,{][^}]*display:block[^}]*width:100%/);
+  });
+
   it('donne numéro et empreinte de chaque accès, en CSV neutralisé', async () => {
     const { app, audit } = await adminApp();
     const body = (await generate(app)).json<ExportResult>();
