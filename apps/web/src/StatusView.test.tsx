@@ -118,6 +118,35 @@ describe('StatusView', () => {
     expect(html.match(/row-muted/g)).toHaveLength(1);
   });
 
+  it('dates a backup by the start of the run that produced it, in Services and Sauvegardes (#706)', () => {
+    // Point de restauration à 06:00, exécution démarrée à 06:01 : l'écran dit 06:01 partout.
+    const rows = report.rows.map((r) =>
+      r.workload === 'mail' && r.sourceId === 'a'
+        ? { ...r, lastBackupStartedAt: '2026-11-12T06:01:00Z' }
+        : r,
+    );
+    const services: NonNullable<StatusReport['services']> = [
+      {
+        service: 'mail',
+        hasPlan: true,
+        lastSnapshotAt: '2026-11-12T06:00:00Z',
+        ageHours: 6,
+        state: 'ok',
+        retentionDays: 365,
+        scope: { kind: 'all' },
+        awaitingFirstRun: false,
+      },
+    ];
+    const html = renderToString(<StatusView state={{ ...report, rows, services }} />);
+    const backups = html.slice(html.indexOf('id="backups-title"'));
+    const mail = html.slice(html.indexOf('Services'), html.indexOf('id="backups-title"'));
+    expect(mail).toContain('12/11/2026 06:01 UTC');
+    expect(mail).not.toContain('12/11/2026 06:00 UTC');
+    // Colonne et ligne « Détail » de la carte : la boîte A (messagerie) est datée 06:01.
+    expect(backups).toContain('12/11/2026 06:01');
+    expect(backups).toContain('Messagerie · 12/11/2026');
+  });
+
   it('writes the retention as the plans do: 1 an, 3 ans, or days otherwise', () => {
     const nbsp = String.fromCharCode(160);
     for (const [days, label, absent] of [

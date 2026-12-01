@@ -10,6 +10,7 @@ import { FAILED_RUNS_HASH, runsHash } from '../activities/runs.js';
 import { Alert, DataTable, StatusPill, type Column } from '../ui/index.js';
 import {
   StateBadge,
+  backupAt,
   cardLine,
   scopeLabel,
   lateCause,
@@ -45,10 +46,10 @@ function fromRows(service: ServiceEntry['service'], rows: readonly Row[]) {
   const own = rows.filter((r) => serviceOf(r) === service);
   let last: Row | null = null;
   for (const r of own) {
-    if (r.lastSnapshotAt === null || r.ageHours === null || dateTimeOf(r.lastSnapshotAt) === '')
-      continue;
-    if (last === null || Date.parse(r.lastSnapshotAt) > Date.parse(last.lastSnapshotAt ?? ''))
-      last = r;
+    // Datée comme la colonne « Dernière sauvegarde (UTC) » : par le début de son exécution.
+    const at = backupAt(r);
+    if (at === null || r.ageHours === null || dateTimeOf(at) === '') continue;
+    if (last === null || Date.parse(at) > Date.parse(backupAt(last) ?? '')) last = r;
   }
   const state: BackupState = own.some((r) => effectiveState(r) === 'missing')
     ? 'missing'
@@ -79,7 +80,7 @@ function reconcile(
     ...s,
     hasPlan,
     // La date d'un service est celle de la plus récente ligne du tableau « Sauvegardes ».
-    lastSnapshotAt: own.last.lastSnapshotAt,
+    lastSnapshotAt: backupAt(own.last),
     ageHours: own.last.ageHours,
     state: own.state,
     awaitingFirstRun: false,

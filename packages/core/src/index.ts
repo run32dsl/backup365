@@ -128,6 +128,7 @@ export {
   type RunStatus,
   alignCompliance,
   alignRunEnd,
+  annotateBackupStarts,
   annotateFailures,
   type SourceFailure,
 } from './protection-plan.js';

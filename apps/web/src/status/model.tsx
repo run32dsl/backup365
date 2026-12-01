@@ -15,6 +15,14 @@ export type Row = StatusReport['rows'][number];
 
 export type ServiceEntry = NonNullable<StatusReport['services']>[number];
 
+/**
+ * Date affichée d'une sauvegarde : le début de l'exécution qui l'a produite, comme l'accueil,
+ * Activités et Plans de protection ; à défaut, l'heure du point de restauration.
+ */
+export function backupAt(r: Pick<Row, 'lastSnapshotAt' | 'lastBackupStartedAt'>): string | null {
+  return r.lastBackupStartedAt ?? r.lastSnapshotAt;
+}
+
 /** Mêmes états et mêmes libellés pour les sauvegardes et pour les plans. */
 export const STATE_COMPLIANCE: Record<BackupState, ComplianceState> = {
   ok: 'compliant',

@@ -255,6 +255,8 @@ export function nextRunAt(plan: Schedulable, after: Date): Date {
 export type RunStatus = 'running' | 'success' | 'failed';
 
 export interface PlanRun {
+  /** Source traitée par cette exécution ; absente, l'exécution vaut pour toutes celles du plan. */
+  itemId?: string;
   startedAt: string;
   /** `null` tant que l'exécution tourne. */
   finishedAt: string | null;
@@ -381,7 +383,10 @@ export interface SourceFailure {
   plan: string;
   /** Fin (ou début) de cette exécution, UTC ISO 8601. */
   at: string;
-  /** Autre plan couvrant la source, dont la dernière exécution a réussi ; absent sinon. */
+  /**
+   * Autre plan couvrant la source, dont la dernière exécution a réussi, et le début de cette
+   * exécution (une exécution est datée par son début sur tous les écrans) ; absent sinon.
+   */
   coveredBy?: { plan: string; at: string };
 }
 
@@ -431,10 +436,44 @@ export function annotateFailures(
         plan: failed.p.name,
         at: failed.run.finishedAt ?? failed.run.startedAt,
         ...(success && {
-          coveredBy: { plan: success.p.name, at: cap(success.run.finishedAt ?? '', [row]) },
+          coveredBy: { plan: success.p.name, at: success.run.startedAt },
         }),
       },
     };
+  });
+}
+
+/**
+ * Date chaque dernière sauvegarde par le début de l'exécution qui l'a produite, comme l'accueil,
+ * Activités et Plans de protection : la première exécution réussie, avec point de restauration,
+ * d'un plan couvrant la source (et portant sur elle), terminée à l'heure de la sauvegarde ou
+ * après. Sans telle exécution (sauvegarde plus ancienne que l'historique lu), la ligne est rendue
+ * telle quelle.
+ */
+export function annotateBackupStarts(
+  rows: readonly StatusRow[],
+  plans: readonly (CoverageFacts & { id: string })[],
+  runsOf: (planId: string) => readonly PlanRun[],
+): StatusRow[] {
+  const runs = new Map(plans.map((p) => [p.id, runsOf(p.id)] as const));
+  return rows.map((row) => {
+    const at = row.lastSnapshotAt === null ? Number.NaN : Date.parse(row.lastSnapshotAt);
+    if (Number.isNaN(at)) return row;
+    const producer = plans
+      .filter((p) => coveredRows(p, [row]).length > 0)
+      .flatMap((p) => runs.get(p.id) ?? [])
+      .flatMap((r) => {
+        const end = r.finishedAt === null ? Number.NaN : Date.parse(r.finishedAt);
+        return r.status === 'success' &&
+          (r.noSnapshotReason ?? null) === null &&
+          (r.itemId === undefined || r.itemId === row.sourceId) &&
+          end >= at &&
+          !Number.isNaN(Date.parse(r.startedAt))
+          ? [{ end, startedAt: r.startedAt }]
+          : [];
+      })
+      .sort((a, b) => a.end - b.end)[0];
+    return producer ? { ...row, lastBackupStartedAt: producer.startedAt } : row;
   });
 }
 

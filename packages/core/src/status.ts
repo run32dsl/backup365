@@ -23,6 +23,11 @@ export interface StatusRow {
   workload: Workload;
   /** Date du dernier instantané (UTC, ISO 8601) ; `null` si absent. */
   lastSnapshotAt: string | null;
+  /**
+   * Ajouté par `GET /api/status` pour les administrateurs : début de l'exécution réussie qui a
+   * produit ce dernier instantané (`annotateBackupStarts`). L'écran date la sauvegarde ainsi.
+   */
+  lastBackupStartedAt?: string;
   /** Âge en heures entières (arrondi à l'inférieur) ; `null` si absent. */
   ageHours: number | null;
   state: BackupState;
