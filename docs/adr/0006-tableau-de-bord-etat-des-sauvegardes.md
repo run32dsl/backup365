@@ -95,6 +95,10 @@ SharePoint sauvegardés. Teams est hors périmètre (issue #34) : le SDK 6.2.0 n
   donne le début de la ligne la plus récente ; sans ligne, la dernière exécution des plans. La
   page Plans et l'accueil de l'opérateur (sans tableau) gardent les dates de `GET /api/plans` et
   `GET /api/overview`.
+- Issue #714 : la date d'interruption est la même dans toute la console, le plus grand début
+  d'exécution. Sans ligne de « Derniers événements », l'accueil, la page Plans et la boîte
+  « Lancement impossible » prennent le début (et non plus la fin) de la dernière exécution des
+  plans, celui de la colonne « Dernière exécution (UTC) » : aucune ligne ne commence après.
 - Issue #634 : la carte « Sauvegarde » de l'administrateur cite les échecs de « Derniers
   événements ». Ce sont les plans dont la dernière exécution terminée listée est « En échec »,
   avec leur plan et l'heure de la colonne « Heure ». Un plan est cité « Échec de « … » le … »,
