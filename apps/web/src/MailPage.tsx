@@ -249,20 +249,31 @@ export function RestoreSectionView({
   );
 }
 
+/**
+ * Effet de la fiche : charge le mail et renvoie son nettoyage. Monté deux fois (StrictMode), il
+ * n'envoie qu'une requête (`fetchMail` partagée), donc une seule ouverture est consignée.
+ */
+export function loadMail(
+  mailboxId: string,
+  messageId: string,
+  setState: (state: MailState) => void,
+  fetchFn: typeof fetch = fetch,
+): () => void {
+  let current = true;
+  setState('loading');
+  fetchMail(mailboxId, messageId, fetchFn).then(
+    (m) => current && setState(m),
+    () => current && setState('error'),
+  );
+  return () => {
+    current = false;
+  };
+}
+
 /** Fiche d'un mail, restauration et export (le motif est exigé pour l'un et l'autre). */
 export function MailPage({ mailboxId, messageId }: { mailboxId: string; messageId: string }) {
   const [state, setState] = useState<MailState>('loading');
-  useEffect(() => {
-    let current = true;
-    setState('loading');
-    fetchMail(mailboxId, messageId).then(
-      (m) => current && setState(m),
-      () => current && setState('error'),
-    );
-    return () => {
-      current = false;
-    };
-  }, [mailboxId, messageId]);
+  useEffect(() => loadMail(mailboxId, messageId, setState), [mailboxId, messageId]);
 
   return (
     <main tabIndex={-1}>

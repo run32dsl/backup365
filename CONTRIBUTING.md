@@ -108,7 +108,9 @@ boîtes mail, ADR 0027). Le serveur refuse de démarrer si une configuration de 
 présente ; utiliser un `BACKUP365_DATA_DIR` jetable.
 
 - `pnpm run captures` construit, lance le mode démo sur un port libre et écrit
-  `captures/<écran>-1280.png` et `-390.png` (dossier ignoré par git). Regarder les images avant
+  `captures/<écran>-1280.png` et `-390.png` (dossier ignoré par git). Chaque largeur a son propre
+  serveur démo : une recherche rejouée pour la capture en 390 px n'apparaît pas une seconde fois
+  dans le journal d'audit ou le dossier de conformité de la capture en 1280 px. Regarder les images avant
   d'ouvrir la PR. La CI lance la même commande : un écran qui ne se capture plus la fait échouer.
   `pnpm run captures --lang=en-US` (ou la variable `BACKUP365_LANG=en-US`) les
   prend avec un navigateur en anglais : le rendu doit rester identique, ce que vérifie

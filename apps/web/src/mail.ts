@@ -1,5 +1,6 @@
 import type { IndexedMail } from '@backup365/core';
 import { dateRange, formText } from './audit.js';
+import { sharedRead } from './sharedRead.js';
 
 export interface SearchQuery {
   q?: string;
@@ -34,14 +35,20 @@ function params(query: SearchQuery): string {
   return out.toString();
 }
 
-/** Interroge `/api/search` ; les filtres vides sont omis. Lève une erreur hors 2xx. */
-export async function searchMails(
+/**
+ * Interroge `/api/search` ; les filtres vides sont omis. Lève une erreur hors 2xx. Une même
+ * recherche encore en cours est partagée (une seule entrée d'audit).
+ */
+export function searchMails(
   query: SearchQuery,
   fetchFn: typeof fetch = fetch,
 ): Promise<SearchResponse> {
-  const res = await fetchFn(`/api/search?${params(query)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as SearchResponse;
+  const url = `/api/search?${params(query)}`;
+  return sharedRead(url, async () => {
+    const res = await fetchFn(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as SearchResponse;
+  });
 }
 
 /** Requête issue du formulaire : première page, dates jj/mm/aaaa converties en intervalle UTC. */
@@ -135,15 +142,21 @@ function mailUrl(mailboxId: string, messageId: string): string {
   return `/api/mails/${encodeURIComponent(mailboxId)}/${encodeURIComponent(messageId)}`;
 }
 
-/** Fiche d'un mail (`/api/mails/…`). Lève une erreur hors 2xx. */
-export async function fetchMail(
+/**
+ * Fiche d'un mail (`/api/mails/…`). Lève une erreur hors 2xx. Une même fiche encore en cours de
+ * chargement est partagée (une seule ouverture consignée).
+ */
+export function fetchMail(
   mailboxId: string,
   messageId: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<IndexedMail> {
-  const res = await fetchFn(mailUrl(mailboxId, messageId));
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as IndexedMail;
+  const url = mailUrl(mailboxId, messageId);
+  return sharedRead(url, async () => {
+    const res = await fetchFn(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()) as IndexedMail;
+  });
 }
 
 /** Motif utilisable : au moins `MIN_REASON_LENGTH` caractères hors espaces de bord. */

@@ -191,6 +191,26 @@ export function SearchView({
   );
 }
 
+/**
+ * Effet de la recherche : lance la requête et renvoie son nettoyage. Monté deux fois (StrictMode),
+ * il n'envoie qu'une requête (`searchMails` partagée), donc une seule recherche est consignée.
+ */
+export function loadSearch(
+  query: SearchQuery,
+  setState: (state: SearchState) => void,
+  fetchFn: typeof fetch = fetch,
+): () => void {
+  let current = true;
+  setState('loading');
+  searchMails(query, fetchFn).then(
+    (r) => current && setState(r),
+    () => current && setState('error'),
+  );
+  return () => {
+    current = false;
+  };
+}
+
 /** Écran de recherche : champ libre, boîte, plage de dates, résultats paginés. */
 export function SearchPage({ mailbox }: { mailbox?: string }) {
   const [query, setQuery] = useState<SearchQuery | null>(initialSearchQuery(mailbox));
@@ -205,18 +225,7 @@ export function SearchPage({ mailbox }: { mailbox?: string }) {
       current = false;
     };
   }, []);
-  useEffect(() => {
-    if (!query) return;
-    let current = true;
-    setState('loading');
-    searchMails(query).then(
-      (r) => current && setState(r),
-      () => current && setState('error'),
-    );
-    return () => {
-      current = false;
-    };
-  }, [query]);
+  useEffect(() => (query ? loadSearch(query, setState) : undefined), [query]);
 
   const [errors, setErrors] = useState<DateRange>({ from: '', to: '' });
 
