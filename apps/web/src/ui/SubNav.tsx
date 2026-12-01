@@ -4,8 +4,9 @@ export type SubNavLink = { href: string; label: string; current: boolean };
 
 /**
  * Sélecteur de vue d'une rubrique (source à restaurer, plans ou état des sources) : des liens
- * natifs, pas un `role="tab"`. Les libellés passent à la ligne sous 900 px ; si la barre déborde
- * malgré tout, l'entrée active est ramenée dans la zone visible au chargement.
+ * natifs, pas un `role="tab"`. Sous 900 px, la barre tient sur une seule rangée : jusqu'à 3
+ * entrées, des colonnes de même largeur dont le libellé passe à la ligne ; au-delà
+ * (`subnav-scroll`), une rangée qui défile, et l'entrée active est ramenée dans la zone visible.
  */
 export function SubNav({ label, links }: { label: string; links: SubNavLink[] }) {
   const nav = useRef<HTMLElement>(null);
@@ -13,13 +14,18 @@ export function SubNav({ label, links }: { label: string; links: SubNavLink[] })
     const el = nav.current;
     if (el && el.scrollWidth > el.clientWidth) {
       el.querySelector('[aria-current="page"]')?.scrollIntoView?.({
-        inline: 'nearest',
+        // Centrée : ses voisines dépassent de part et d'autre, on voit qu'on peut faire défiler.
+        inline: 'center',
         block: 'nearest',
       });
     }
   }, [links]);
   return (
-    <nav className="subnav" aria-label={label} ref={nav}>
+    <nav
+      className={links.length > 3 ? 'subnav subnav-scroll' : 'subnav'}
+      aria-label={label}
+      ref={nav}
+    >
       <ul>
         {links.map((l) => (
           <li key={l.href}>
@@ -49,7 +55,7 @@ export function RestoreSourceNav({ current }: { current: 'mail' | 'onedrive' | '
 
 /**
  * Vues de « Réglages » (administrateurs) : les comptes, les rapports par mail, la supervision,
- * la conformité.
+ * les jetons d'API, la conformité.
  */
 export function SettingsNav({
   current,

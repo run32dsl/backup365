@@ -108,11 +108,23 @@ describe('charte.css data tables', () => {
     expect(/\.data-table \.subject a\s*\{[^}]*text-overflow:\s*ellipsis;/.test(css)).toBe(true);
   });
 
-  it('lets the sub-navigation wrap, with 44 px targets, under 900 px', () => {
+  it('keeps the sub-navigation on one row, with 44 px targets, under 900 px', () => {
     const narrow = /@media \(max-width: 56\.25rem\)\s*\{([\s\S]*?)\n\}\n/.exec(css)?.[1] ?? '';
+    // Jusqu'à 3 entrées : des colonnes de même largeur, le libellé passe à la ligne dedans.
+    const list = /\.subnav ul \{([^}]*)\}/.exec(narrow)?.[1];
+    expect(list).toMatch(/display:\s*grid/);
+    expect(list).toMatch(/grid-auto-flow:\s*column/);
+    expect(list).toMatch(/grid-auto-columns:\s*1fr/);
+    expect(list).not.toMatch(/wrap/);
     const rule = /\.subnav a \{([^}]*)\}/.exec(narrow)?.[1];
     expect(rule).toMatch(/padding:\s*0 var\(--space-2\)/);
     expect(rule).toMatch(/white-space:\s*normal/);
+    expect(rule).toMatch(/width:\s*100%/);
+    // Au-delà : une rangée qui défile, sans retour à la ligne.
+    expect(/\.subnav-scroll ul \{\s*display:\s*flex;\s*gap:\s*0;\s*\}/.test(narrow)).toBe(true);
+    expect(/\.subnav-scroll li \{\s*flex:\s*0 0 auto;\s*\}/.test(narrow)).toBe(true);
+    expect(/\.subnav-scroll a \{\s*white-space:\s*nowrap;\s*\}/.test(narrow)).toBe(true);
+    expect(/\.subnav \{[^}]*overflow-x:\s*auto;/.test(css)).toBe(true);
     expect(/\.subnav a \{[^}]*min-height:\s*2\.75rem;/.test(css)).toBe(true);
   });
 

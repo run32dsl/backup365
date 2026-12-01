@@ -6,9 +6,10 @@ import {
   DataTable,
   Dialog,
   EmptyState,
+  RestoreSourceNav,
+  SettingsNav,
   StatusPill,
   Steps,
-  SubNav,
   WIZARD_LABELS,
   WizardActions,
   type Column,
@@ -355,17 +356,12 @@ export function ComponentsPage() {
       </Section>
       <Section id="sous-navigation" title="Sélecteur de vue (SubNav)">
         <p>
-          Les entrées tiennent sur une ligne, quelle que soit la largeur : sous 900 px, leurs
-          libellés passent à la ligne plutôt que d'être coupés.
+          Les entrées tiennent sur une seule rangée, quelle que soit la largeur. Sous 900 px,
+          jusqu'à 3 entrées, des colonnes de même largeur dont le libellé passe à la ligne&#x202F;;
+          au-delà, une rangée qui défile, l'entrée active ramenée dans la zone visible.
         </p>
-        <SubNav
-          label="Exemple de sélecteur"
-          links={[
-            { href: '#/composants', label: 'Mails', current: false },
-            { href: '#/composants', label: 'Fichiers OneDrive', current: false },
-            { href: '#/composants', label: 'Sites SharePoint', current: true },
-          ]}
-        />
+        <RestoreSourceNav current="sharepoint" />
+        <SettingsNav current="compliance" />
       </Section>
       <Section id="titres" title="Échelle de titres">
         <p>

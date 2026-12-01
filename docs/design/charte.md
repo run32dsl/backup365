@@ -188,7 +188,18 @@ Le `h1` d'une rubrique commence par le libellé de son entrée : « Accueil », 
 (y compris la page réservée aux administrateurs). Le mot « tableau de bord » n'est pas affiché.
 
 Les vues d'une rubrique sont choisies par un sélecteur en tête de page (`SubNav`, `<nav>` de
-liens natifs, sans `role="tab"`, dont les libellés passent à la ligne sous 900 px, marge des liens `--space-2`, cible d'au moins 44 px ; si la barre déborde malgré tout, l'entrée active est ramenée dans la zone visible) :
+liens natifs, sans `role="tab"`, marge des liens `--space-2`, cible d'au moins 44 px). Sous
+900 px, il tient toujours sur une seule rangée, entrées dans le même ordre et à la même place
+quelle que soit la vue active, trait de l'entrée active limité à son entrée :
+
+- jusqu'à 3 entrées (Sources, Restaurer, Activités) : des colonnes de même largeur ; le libellé
+  passe sur deux lignes dans sa colonne, centré ;
+- au-delà (Réglages, classe `subnav-scroll`) : une rangée qui défile horizontalement, libellés
+  sans retour à la ligne ; l'entrée suivante dépasse du bord pour montrer qu'on peut faire
+  défiler, et l'entrée active est ramenée au centre de la zone visible au chargement (au bord
+  pour la première et la dernière).
+
+Les vues de chaque rubrique :
 
 - **Restaurer** (`aria-label="Source à restaurer"`) : Mails (`#/search`, y compris la fiche d'un
   mail), Fichiers OneDrive (`#/onedrive`), Sites SharePoint (`#/sharepoint`). L'entrée

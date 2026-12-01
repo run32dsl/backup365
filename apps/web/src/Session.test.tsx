@@ -250,7 +250,7 @@ describe('Réglages page structure', () => {
     const page = renderToString(<AccountsPage />);
     // Ordre de la charte : h1, sélecteur de vue (Comptes | Rapports par mail), puis l'intro.
     expect(page).toMatch(
-      /<h1>Réglages<\/h1><nav class="subnav" aria-label="Vue des réglages">.*?<\/nav><div class="view-intro">/u,
+      /<h1>Réglages<\/h1><nav class="subnav subnav-scroll" aria-label="Vue des réglages">.*?<\/nav><div class="view-intro">/u,
     );
     expect(page.match(/btn-primary/g)).toHaveLength(1);
     expect(page.replaceAll('<!-- -->', '')).toContain('+ </span>Créer un compte</button>');
