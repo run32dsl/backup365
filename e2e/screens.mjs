@@ -1346,35 +1346,39 @@ export const SCREENS = [
     },
   },
   {
-    // Jeton créé : sa valeur s'affiche cette seule fois. Réponse simulée : chaque largeur rejoue
-    // l'écran sans ajouter de jeton.
+    // Jeton créé : sa valeur s'affiche cette seule fois, et le jeton est déjà en tête de « Jetons
+    // existants » (#676). Réponses simulées : chaque largeur rejoue l'écran sans ajouter de jeton
+    // au serveur de démo ; la liste rechargée après la création le contient.
     name: 'jetons-cree',
     hash: '#/jetons',
     role: 'admin',
     prepare: async (page) => {
       await page.getByText('Ancien script de suivi').waitFor();
-      await page.route('**/api/api-tokens', (route) =>
-        route.request().method() === 'POST'
-          ? route.fulfill({
-              status: 201,
-              json: {
-                token: 'b365_exempleFictifNePasUtiliser0123456789abcdefgh',
-                info: {
-                  id: '00000000-0000-4000-8000-000000000003',
-                  name: 'Tableau de bord de l’infogérant',
-                  createdBy: 'admin-demo',
-                  createdAt: '2026-12-01T09:00:00.000Z',
-                  expiresAt: '2027-03-01T09:00:00.000Z',
-                  revokedAt: null,
-                  lastUsedAt: null,
-                },
-              },
-            })
-          : route.fallback(),
-      );
+      const info = {
+        id: '00000000-0000-4000-8000-000000000003',
+        name: 'Tableau de bord de l’infogérant',
+        createdBy: 'admin-demo',
+        createdAt: '2026-12-01T09:00:00.000Z',
+        expiresAt: '2027-03-01T09:00:00.000Z',
+        revokedAt: null,
+        lastUsedAt: null,
+      };
+      await page.route('**/api/api-tokens', async (route) => {
+        if (route.request().method() === 'POST') {
+          await route.fulfill({
+            status: 201,
+            json: { token: 'b365_exempleFictifNePasUtiliser0123456789abcdefgh', info },
+          });
+          return;
+        }
+        const res = await route.fetch();
+        const { tokens } = await res.json();
+        await route.fulfill({ response: res, json: { tokens: [info, ...tokens] } });
+      });
       await page.getByLabel('Nom du jeton').fill('Tableau de bord de l’infogérant');
       await page.getByRole('button', { name: 'Créer le jeton' }).click();
       await page.getByText('Jeton créé : copiez-le maintenant').waitFor();
+      await page.getByRole('rowheader', { name: /Tableau de bord de l’infogérant/ }).waitFor();
     },
   },
   {

@@ -70,7 +70,8 @@ composant s'y ajoute avec ses tests de comportement.
   « En échec » (`✖`) ; mêmes libellés pour les plans et les sauvegardes. L'accueil ajoute
   « Opérationnelle » (`✔`, `--ok`), « Non configurée » (`⚠`, `--warn`, seulement sans plan) et
   « En attente » (`◷`, neutre : `--border-soft` et `--text`, des plans sans aucun résultat,
-  sans bouton, avec la phrase « Aucune sauvegarde n’est encore terminée. »).
+  sans bouton, avec la phrase « Aucune sauvegarde n’est encore terminée. »). Un état définitif
+  (jeton d'API « Révoqué ») prend `ended` : `✖` sur le même fond neutre, jamais `◷`.
 - **Carte d'accueil** (`.overview-card`) : `<section aria-labelledby>` avec un `h2` ; trois cartes
   en grille, deux colonnes dès 900 px, une seule dessous (bouton pleine largeur).
 - **Blocs sous les cartes** (« Couverture du tenant », « Prochaine sauvegarde », « Derniers

@@ -1,5 +1,12 @@
 export type PillStatus =
-  'compliant' | 'late' | 'failed' | 'running' | 'operational' | 'unconfigured' | 'pending';
+  | 'compliant'
+  | 'late'
+  | 'failed'
+  | 'running'
+  | 'operational'
+  | 'unconfigured'
+  | 'pending'
+  | 'ended';
 
 const PILLS: Record<PillStatus, { icon: string; label: string; tone: string }> = {
   compliant: { icon: '✔', label: 'À jour', tone: 'ok' },
@@ -9,6 +16,8 @@ const PILLS: Record<PillStatus, { icon: string; label: string; tone: string }> =
   operational: { icon: '✔', label: 'Opérationnelle', tone: 'ok' },
   unconfigured: { icon: '⚠', label: 'Non configurée', tone: 'warn' },
   pending: { icon: '◷', label: 'En attente', tone: 'neutral' },
+  // Fin définitive (jeton révoqué) : icône de fin sur fond neutre, pas une alerte.
+  ended: { icon: '✖', label: 'Terminé', tone: 'neutral' },
 };
 
 /** Pastille d'état : icône et texte, jamais la couleur seule. `label` remplace le libellé par défaut. */

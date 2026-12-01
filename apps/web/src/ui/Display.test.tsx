@@ -116,6 +116,7 @@ describe('StatusPill', () => {
     ['failed', '✖', 'En échec'],
     ['running', '↻', 'En cours'],
     ['pending', '◷', 'En attente'],
+    ['ended', '✖', 'Terminé'],
   ] as const)('%s pairs an icon with a text', (status, icon, label) => {
     const html = renderToStaticMarkup(<StatusPill status={status} />);
     expect(html).toContain(`<span aria-hidden="true">${icon}</span>`);

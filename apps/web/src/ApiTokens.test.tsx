@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { CreatedToken, CreateTokenForm, TokensTable } from './ApiTokensPage.js';
+import { CreatedToken, CreateTokenForm, TokensTable, withToken } from './ApiTokensPage.js';
 import { createApiToken, tokenState, type ApiToken } from './apiTokens.js';
 import { navEntries, screenFor } from './app/routing.js';
 
@@ -50,6 +50,44 @@ describe('Réglages, Jetons d’API', () => {
     expect(html).toContain('Révoqué');
     expect(html).toContain('Révoquer le jeton Supervision');
     expect(html).not.toContain('Révoquer le jeton Ancien');
+  });
+
+  it('lists the token just created first, without reloading the page', () => {
+    const old: ApiToken[] = [
+      base,
+      { ...base, id: 't3', name: 'Ancien', revokedAt: '2026-11-25T09:00:00.000Z' },
+    ];
+    const created: ApiToken = {
+      ...base,
+      id: 't9',
+      name: 'Tableau de bord',
+      createdAt: '2026-12-01T09:00:00.000Z',
+      expiresAt: '2027-03-01T09:00:00.000Z',
+    };
+    const rows = withToken(old, created);
+    expect(rows.map((t) => t.id)).toEqual(['t9', 't1', 't3']);
+    // Le rechargement qui suit renvoie déjà le jeton : pas de doublon.
+    expect(withToken(rows, created).map((t) => t.id)).toEqual(['t9', 't1', 't3']);
+    expect(withToken('loading', created)).toEqual([created]);
+    const html = renderToString(<TokensTable tokens={rows} onRevoke={noop} now={NOW} />);
+    const first = html.indexOf('Tableau de bord');
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(html.indexOf('Supervision'));
+    expect(html.replaceAll('<!-- -->', '')).toContain('Créé le 01/12/2026 par admin-demo');
+    expect(html).toContain('01/03/2027');
+    expect(html).toContain('Révoquer le jeton Tableau de bord');
+  });
+
+  it('marks revoking as a dangerous action, and a revoked token as ended', () => {
+    const rows: ApiToken[] = [
+      base,
+      { ...base, id: 't3', name: 'Ancien', revokedAt: '2026-11-25T09:00:00.000Z' },
+    ];
+    const html = renderToString(<TokensTable tokens={rows} onRevoke={noop} now={NOW} />);
+    expect(html).toMatch(/aria-label="Révoquer le jeton Supervision"[^>]*class="btn btn-danger"/);
+    expect(html).not.toContain('btn-secondary');
+    expect(html).toContain('badge-neutral"><span aria-hidden="true">✖</span> <!-- -->Révoqué');
+    expect(html).not.toContain('◷');
   });
 
   it('sends the name and the duration', async () => {

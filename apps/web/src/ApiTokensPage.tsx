@@ -55,8 +55,9 @@ export function ApiTokensPage() {
         />
       ) : (
         <CreateTokenForm
-          onCreated={(name, token) => {
-            setCreated({ name, token });
+          onCreated={(info, token) => {
+            setCreated({ name: info.name, token });
+            setTokens((prev) => withToken(prev, info));
             load();
           }}
         />
@@ -93,13 +94,18 @@ export function ApiTokensPage() {
   );
 }
 
+/** Liste après une création : le jeton créé en tête, sans attendre le rechargement ni doublon. */
+export function withToken(list: ApiToken[] | 'loading' | 'error', token: ApiToken): ApiToken[] {
+  return [token, ...(Array.isArray(list) ? list.filter((t) => t.id !== token.id) : [])];
+}
+
 const DAY_OPTIONS = TOKEN_DAYS.map((d) => ({ value: d, label: `${d} jours` }));
 
 /** Création : un nom et une durée, obligatoires tous deux. */
 export function CreateTokenForm({
   onCreated,
 }: {
-  onCreated: (name: string, token: string) => void;
+  onCreated: (info: ApiToken, token: string) => void;
 }) {
   const [name, setName] = useState('');
   const [days, setDays] = useState<TokenDays>(90);
@@ -121,7 +127,7 @@ export function CreateTokenForm({
             return;
           }
           setName('');
-          onCreated(out.info.name, out.token);
+          onCreated(out.info, out.token);
         },
         () => {
           setError(UNREACHABLE);
@@ -196,7 +202,7 @@ export function CreatedToken({
 const STATE_PILLS = {
   active: <StatusPill status="operational" label="Actif" />,
   expired: <StatusPill status="late" label="Expiré" />,
-  revoked: <StatusPill status="pending" label="Révoqué" />,
+  revoked: <StatusPill status="ended" label="Révoqué" />,
 } as const;
 
 export function TokensTable({
@@ -231,7 +237,7 @@ export function TokensTable({
       cell: (t) =>
         t.revokedAt === null ? (
           <Button
-            variant="secondary"
+            variant="danger"
             aria-label={`Révoquer le jeton ${t.name}`}
             onClick={() => {
               onRevoke(t);
