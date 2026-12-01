@@ -67,9 +67,10 @@ composant s'y ajoute avec ses tests de comportement.
 - **Tableau** : `<th scope="col">`, légende (masquée visuellement si le titre la remplace),
   texte qui passe à la ligne plutôt que de déborder. Sous 900 px, un tableau devient une carte
   par ligne, sauf un tableau de trois colonnes au plus, sans action (classe `table-keep`, par
-  exemple « Par service » et « Par plan de protection » du Stockage) : il reste un tableau, en-têtes
-  visibles, nombres alignés à droite sur une ligne (`num nowrap`), nom qui passe à la ligne dans
-  sa colonne. Une ligne de total (`row-total`) a son libellé en gras et un trait supérieur marqué.
+  exemple « Par service », « Par plan de protection » et « Mesures quotidiennes » du Stockage) :
+  il reste un tableau, en-têtes visibles, nombres alignés à droite sur une ligne (`num nowrap`),
+  nom qui passe à la ligne dans sa colonne. « Mesures quotidiennes » laisse ses en-têtes passer
+  à la ligne pour tenir à 390 px, et garde chaque date sur une ligne. Une ligne de total (`row-total`) a son libellé en gras et un trait supérieur marqué.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et

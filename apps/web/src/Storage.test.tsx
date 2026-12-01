@@ -16,6 +16,7 @@ import {
 } from './storage.js';
 import { axisMax, chartPoints, chartSummary } from './storage/StorageChart.js';
 import { StorageFillAlertView, goToUsage } from './storage/StorageFillAlert.js';
+import { MeasuresTable } from './storage/StorageTables.js';
 
 const noop = () => undefined;
 /** Espaces insécables rendus ordinaires, pour comparer aux textes de la maquette. */
@@ -142,11 +143,31 @@ describe('page Stockage', () => {
     const html = render(forecast);
     const tables = html.match(/<table [^>]*>/g) ?? [];
     const kept = tables.filter((t) => t.includes('class="data-table table-keep"'));
-    expect(kept).toHaveLength(2);
+    // Les deux répartitions et « Mesures quotidiennes » (#692).
+    expect(tables).toHaveLength(3);
+    expect(kept).toHaveLength(3);
     expect(html.match(/<tr [^>]*class="row-total"/g)).toHaveLength(2);
     expect(html).toContain('<th scope="col" role="columnheader" class="num nowrap">Volume</th>');
-    // Le tableau des mesures garde la présentation commune (cartes sous 900 px).
-    expect(tables.some((t) => t.includes('class="data-table"'))).toBe(true);
+  });
+
+  it('« Mesures quotidiennes » reste un tableau sous 900 px, avec ou sans capacité (#692)', () => {
+    const points = view(forecast).measures;
+    for (const [capacity, headers] of [
+      [4e12, ['Date', 'Place occupée', 'Part de la capacité']],
+      [null, ['Date', 'Place occupée']],
+    ] as const) {
+      const html = plain(
+        renderToStaticMarkup(<MeasuresTable points={points} capacity={capacity} />),
+      );
+      expect(html).toContain('<table class="data-table table-keep"');
+      expect(html).toContain('Mesures quotidiennes');
+      const cols = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+      expect(cols).toEqual(headers);
+      // La date tient sur une ligne : « 01/12/2026 » ne se coupe pas après la barre.
+      expect(html).toContain(
+        '<th scope="row" role="rowheader"><span class="nowrap">30/11/2026</span>',
+      );
+    }
   });
 });
 
