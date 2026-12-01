@@ -381,7 +381,7 @@ export interface SourceFailure {
   planId: string;
   /** Nom du plan dont la dernière exécution a échoué. */
   plan: string;
-  /** Fin (ou début) de cette exécution, UTC ISO 8601. */
+  /** Début de cette exécution, UTC ISO 8601 : une exécution est datée par son début (#730). */
   at: string;
   /**
    * Autre plan couvrant la source, dont la dernière exécution a réussi, et le début de cette
@@ -460,7 +460,7 @@ export function annotateFailures(
     const after =
       latestSuccess !== undefined &&
       latestSuccess.p.id !== failed.p.id &&
-      // Commencée après la fin de l'échec, l'heure que la note affiche.
+      // Commencée après la fin de l'échec.
       Date.parse(latestSuccess.run.startedAt) > ms(failed.run)
         ? latestSuccess
         : undefined;
@@ -486,7 +486,7 @@ export function annotateFailures(
       failure: {
         planId: failed.p.id,
         plan: failed.p.name,
-        at: failed.run.finishedAt ?? failed.run.startedAt,
+        at: failed.run.startedAt,
         ...(success && {
           coveredBy: { plan: success.p.name, at: success.run.startedAt },
         }),

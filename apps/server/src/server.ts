@@ -40,6 +40,7 @@ import {
   DEMO_STORAGE,
   DEMO_TOTP_KEY,
   demoFactory,
+  demoMailRuns,
   DEMO_COMPLIANCE_STORAGE,
   isDemo,
   onlyDemoAccounts,
@@ -137,8 +138,10 @@ export function createServer(
       const oidcConfig = parseOidcConfig(secretEnv);
       if (oidcConfig) oidc = new OidcService(oidcConfig, entraEndpoints(oidcConfig.tenantId));
     }
+    // En démo, les instantanés mail découlent des réussites enregistrées des plans (#730).
+    const mailRuns = openedPlans.store ? demoMailRuns(openedPlans.store) : undefined;
     startup = demo
-      ? { status: 'ready', atlas: createAtlasCatalog(DEMO_STORAGE, demoFactory(demoNow)) }
+      ? { status: 'ready', atlas: createAtlasCatalog(DEMO_STORAGE, demoFactory(demoNow, mailRuns)) }
       : startAtlas(secretEnv, factory);
     // Deuxième instance du SDK, avec les identifiants Graph réels : seulement hors démo, avec un
     // stockage prêt et les deux variables BACKUP365_M365_*.

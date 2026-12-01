@@ -6,7 +6,7 @@ import {
   scheduleWindowLabel,
 } from '@backup365/core';
 import { describe, expect, it } from 'vitest';
-import { DEMO_MAILBOXES, createDemoHandle, seedDemo } from './demo.js';
+import { DEMO_MAILBOXES, createDemoHandle, demoMailRuns, seedDemo } from './demo.js';
 import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import { testAuth } from './test-support.js';
 
@@ -81,7 +81,7 @@ describe('nuits de la démo (issue #728)', () => {
       }
 
       // Le faux SDK date ses sauvegardes aux mêmes nuits que les exécutions.
-      const handle = createDemoHandle(now);
+      const handle = createDemoHandle(now, demoMailRuns(plans));
       const mail = await handle.outlook.listSnapshots(DEMO_MAILBOXES[0]!.id);
       const lastMail = Math.max(
         ...own(compliant.id)
@@ -90,6 +90,71 @@ describe('nuits de la démo (issue #728)', () => {
       );
       expect(mail[0]!.createdAt.getTime()).toBe(lastMail);
       for (const s of mail.slice(0, 3)) expect(atNight(s.createdAt.getTime())).toBe(true);
+
+      // Aucun instantané mail sans réussite, à cette heure, d'un plan de messagerie qui couvre la
+      // boîte (#730) ; seul celui d'avant tout l'historique des exécutions fait exception (#79).
+      const firstRun = Math.min(...runs.map((r) => r.start));
+      for (const mailbox of DEMO_MAILBOXES) {
+        const snapshots = await handle.outlook.listSnapshots(mailbox.id);
+        const backedUp = snapshots.filter((s) => s.createdAt.getTime() >= firstRun);
+        expect(snapshots.length - backedUp.length).toBe(1);
+        for (const s of backedUp) {
+          const at = s.createdAt.getTime();
+          const producer = runs.find(
+            (r) =>
+              r.plan.dataTypes.includes('mail') &&
+              r.itemId === mailbox.id &&
+              r.status === 'success' &&
+              r.start <= at &&
+              at <= r.end,
+          );
+          expect(producer, `${mailbox.id} ${s.createdAt.toISOString()}`).toBeDefined();
+        }
+      }
+      // Seules « Boîtes mail, quotidien » et la réussite de « Boîte direction, quotidien » en ont.
+      const mailOf = async (i: number) =>
+        (await handle.outlook.listSnapshots(DEMO_MAILBOXES[i]!.id)).length;
+      expect(await mailOf(0)).toBeGreaterThan(1);
+      expect(await mailOf(1)).toBe(2);
+      for (const i of [2, 3, 4]) expect(await mailOf(i)).toBe(1);
     },
   );
+
+  it('crée un instantané mail quand un plan de messagerie réussit ensuite sur la boîte (#730)', async () => {
+    const now = CAPTURE;
+    const { plans } = await seeded(now);
+    const handle = createDemoHandle(now, demoMailRuns(plans));
+    const sophie = DEMO_MAILBOXES[2]!.id;
+    expect(await handle.outlook.listSnapshots(sophie)).toHaveLength(1);
+    const all = plans.create({
+      name: 'Messagerie Direction',
+      dataTypes: ['mail'],
+      scope: 'all',
+      selection: [],
+      rpoHours: 12,
+      rtoHours: null,
+      retentionDays: 365,
+      gdprJustification: 'Démonstration : données fictives.',
+    });
+    const started = new Date(now + 41 * MINUTE).toISOString();
+    const finished = new Date(now + 42 * MINUTE).toISOString();
+    const [before] = await handle.outlook.listSnapshots(sophie);
+    const objects = async (id: string) =>
+      ((await handle.outlook.getSnapshotDetail(id)) as { totalObjects: number }).totalObjects;
+    expect(await objects(before!.snapshotId)).toBe(25);
+    // Une réussite sans point de restauration ne crée rien.
+    const empty = plans.startRun(all.id, sophie, new Date(now + 21 * MINUTE).toISOString())!;
+    plans.finishRun(empty, 'success', new Date(now + 22 * MINUTE).toISOString(), undefined, {
+      noSnapshotReason: 'no_content',
+    });
+    expect(await handle.outlook.listSnapshots(sophie)).toHaveLength(1);
+    const run = plans.startRun(all.id, sophie, started)!;
+    plans.finishRun(run, 'success', finished);
+    const [latest, older] = await handle.outlook.listSnapshots(sophie);
+    expect(latest!.createdAt.toISOString()).toBe(finished);
+    expect(await objects(latest!.snapshotId)).toBe(25);
+    // Un instantané garde son contenu quand une sauvegarde s'y ajoute.
+    expect(older!.snapshotId).toBe(before!.snapshotId);
+    expect(await objects(older!.snapshotId)).toBe(25);
+  });
 });

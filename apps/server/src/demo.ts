@@ -26,7 +26,6 @@ import {
   MAIL_PASS,
   demoNights,
   directionRuns,
-  mailBackupAt,
   secondPass,
   type NightClock,
 } from './demo-nights.js';
@@ -306,23 +305,74 @@ function driveEntries(now: number, backupAt: number) {
   }));
 }
 
+/** Réussite de sauvegarde de messagerie d'une boîte : l'exécution et sa fin (ISO 8601). */
+export interface DemoMailRun {
+  runId: number;
+  finishedAt: string;
+}
+
+/** Réussites de messagerie enregistrées pour une boîte, d'où le faux SDK tire ses instantanés. */
+export type DemoMailRuns = (mailboxId: string) => readonly DemoMailRun[];
+
 /**
- * Faux SDK Atlas : quatre instantanés mail par boîte (les deux plus anciens sont incomplets), un instantané
- * OneDrive (périmé pour une boîte, ce qui allume une alerte sur le tableau de bord) et quelques
- * sites SharePoint. Aucun accès réseau ni disque.
+ * Réussites, avec point de restauration, des plans qui sauvegardent la messagerie, lues dans le
+ * magasin des plans : les exécutions semées et celles que la console lance ensuite (#730).
  */
-export function createDemoHandle(now: number = Date.now()): AtlasHandle {
+export function demoMailRuns(plans: Pick<SqlitePlanStore, 'list' | 'listRuns'>): DemoMailRuns {
+  return (mailboxId) =>
+    plans
+      .list()
+      .filter((p) => p.dataTypes.includes('mail'))
+      .flatMap((p) => plans.listRuns(p.id, 10_000))
+      .flatMap((r) =>
+        r.itemId === mailboxId &&
+        r.status === 'success' &&
+        r.finishedAt !== null &&
+        r.noSnapshotReason === null
+          ? [{ runId: r.id, finishedAt: r.finishedAt }]
+          : [],
+      );
+}
+
+/** Âge de l'instantané mail antérieur à tout l'historique des exécutions (issue #79). */
+const PRE_HISTORY_DAYS = 120;
+
+/**
+ * Faux SDK Atlas : un instantané mail par réussite d'un plan de messagerie sur la boîte, daté de
+ * la fin de l'exécution, plus un instantané antérieur à l'historique ; un instantané OneDrive
+ * (périmé pour une boîte, ce qui allume une alerte sur le tableau de bord) et quelques sites
+ * SharePoint. Aucun accès réseau ni disque.
+ */
+export function createDemoHandle(
+  now: number = Date.now(),
+  mailRuns: DemoMailRuns = () => [],
+): AtlasHandle {
   const mailboxIndex = (snapshotId: string) => {
     const index = Number(/^snap-mail-(\d+)-/.exec(snapshotId)?.[1]) - 1;
     return Number.isInteger(index) && DEMO_MAILBOXES[index] ? index : undefined;
   };
   const clock = demoNights(now);
-  // Les trois plus récents sont les réussites nocturnes de « Boîtes mail, quotidien » (issue
-  // #728) : la carte « Dernière sauvegarde » de l'accueil et la page Sources donnent la même heure.
-  // Le quatrième, vieux de 120 jours, dépasse la durée de conservation du premier plan semé
-  // (90 jours) : la simulation de conservation a quelque chose à montrer (issue #79).
-  const snapshotTimes = [0, 1, 2].map((night) => mailBackupAt(clock, night));
-  snapshotTimes.push(now - 120 * 24 * HOUR);
+  // Seule une réussite d'un plan qui couvre la boîte crée un instantané : la page Sources date
+  // chaque boîte par le début d'une exécution d'Activités (#730). L'instantané vieux de 120 jours,
+  // antérieur à l'historique, dépasse la durée de conservation du premier plan semé (90 jours) :
+  // la simulation de conservation a quelque chose à montrer (issue #79).
+  const completeSince = clock(1, MAIL_PASS);
+  const mailSnapshots = (i: number) => {
+    const runs = mailRuns(DEMO_MAILBOXES[i]!.id)
+      .map((r) => ({ id: `run${r.runId}`, at: Date.parse(r.finishedAt) }))
+      .filter((s) => !Number.isNaN(s.at));
+    const all = [...runs, { id: '0', at: now - PRE_HISTORY_DAYS * 24 * HOUR }].sort(
+      (a, b) => b.at - a.at,
+    );
+    // Les sauvegardes d'avant la veille n'ont que les deux tiers des mails ; celle d'avant
+    // l'historique est complète : chaque boîte a tous ses mails à indexer, même sans plan.
+    return all.map((s) => ({
+      snapshotId: `snap-mail-${i + 1}-${s.id}`,
+      at: s.at,
+      complete: s.id === '0' || s.at >= completeSince,
+      totalSizeBytes: (s.id === '0' ? 1_850_000_000 : 42_000_000) + i * 7_000_000,
+    }));
+  };
   return {
     outlook: {
       listMailboxes: () =>
@@ -332,24 +382,23 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
         return Promise.resolve(
           i < 0
             ? []
-            : snapshotTimes.map((at, k) => ({
-                snapshotId: `snap-mail-${i + 1}-${k + 1}`,
-                createdAt: new Date(at),
-                totalSizeBytes: (k === 3 ? 1_850_000_000 : 42_000_000) + i * 7_000_000,
+            : mailSnapshots(i).map((s) => ({
+                snapshotId: s.snapshotId,
+                createdAt: new Date(s.at),
+                totalSizeBytes: s.totalSizeBytes,
               })),
         );
       },
       getSnapshotDetail: (snapshotId) => {
         const i = mailboxIndex(snapshotId);
-        const k = Number(/-(\d+)$/.exec(snapshotId)?.[1]);
-        if (i === undefined || !(k >= 1 && k <= snapshotTimes.length))
-          return Promise.resolve(undefined);
+        const snapshot =
+          i === undefined ? undefined : mailSnapshots(i).find((s) => s.snapshotId === snapshotId);
+        if (i === undefined || !snapshot) return Promise.resolve(undefined);
         const all = mailsOf(i, now);
-        // Les plus anciens instantanés n'ont que les deux tiers des mails.
-        const entries = k >= 3 ? all.slice(0, Math.floor(all.length * 0.66)) : all;
+        const entries = snapshot.complete ? all : all.slice(0, Math.floor(all.length * 0.66));
         return Promise.resolve({
           snapshotId,
-          createdAt: new Date(snapshotTimes[k - 1]!),
+          createdAt: new Date(snapshot.at),
           totalObjects: entries.length,
           entries: entries.map((m) => ({
             objectId: m.objectId,
@@ -448,8 +497,8 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
 }
 
 /** Fabrique à passer à `createAtlasCatalog` : ignore la configuration, renvoie le faux SDK. */
-export function demoFactory(now: number = Date.now()): AtlasFactory {
-  return () => createDemoHandle(now);
+export function demoFactory(now: number = Date.now(), mailRuns?: DemoMailRuns): AtlasFactory {
+  return () => createDemoHandle(now, mailRuns);
 }
 
 /**
