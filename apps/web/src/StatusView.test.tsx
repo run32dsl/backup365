@@ -147,6 +147,51 @@ describe('StatusView', () => {
     expect(backups).toContain('Messagerie · 12/11/2026');
   });
 
+  it('counts the age from the date shown on the same line, in Sauvegardes and Services (#708)', () => {
+    // Messagerie et site : même début d'exécution, 05:00, points de restauration à 06:00 et 07:00.
+    const started = '2026-11-12T05:00:00Z';
+    const rows = report.rows.map((r) =>
+      r.workload === 'mail' && r.sourceId === 'a'
+        ? { ...r, lastBackupStartedAt: started }
+        : r.kind === 'site'
+          ? {
+              ...r,
+              lastSnapshotAt: '2026-11-12T07:00:00Z',
+              ageHours: 5,
+              lastBackupStartedAt: started,
+            }
+          : r,
+    );
+    const services: NonNullable<StatusReport['services']> = [
+      {
+        service: 'sharepoint',
+        hasPlan: true,
+        lastSnapshotAt: '2026-11-12T07:00:00Z',
+        ageHours: 5,
+        state: 'ok',
+        retentionDays: 365,
+        scope: { kind: 'all' },
+        awaitingFirstRun: false,
+      },
+    ];
+    const html = renderToString(<StatusView state={{ ...report, rows, services }} />).replace(
+      /\u00a0/g,
+      ' ',
+    );
+    const age = (h: number) => `il y a ${h} h`;
+    const backups = html.slice(html.indexOf('id="backups-title"'));
+    const card = (label: string) => backups.split(`${label} · 12/11/2026 05:00 UTC · `)[1] ?? '';
+    // Rapport à 12:00, date affichée 05:00 : 7 h, dans la colonne comme dans la carte.
+    expect(card('Messagerie').startsWith(age(7))).toBe(true);
+    expect(card('Site SharePoint').startsWith(age(7))).toBe(true);
+    expect(backups.match(new RegExp(`>${age(7)}<`, 'g'))).toHaveLength(2);
+    expect(backups).not.toContain(age(6));
+    expect(backups).not.toContain(age(5));
+    const sharepoint = html.slice(html.indexOf('Services'), html.indexOf('id="backups-title"'));
+    expect(sharepoint).toContain(age(7));
+    expect(sharepoint).toContain('12/11/2026 05:00 UTC');
+  });
+
   it('writes the retention as the plans do: 1 an, 3 ans, or days otherwise', () => {
     const nbsp = String.fromCharCode(160);
     for (const [days, label, absent] of [

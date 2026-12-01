@@ -76,6 +76,8 @@ composant s'y ajoute avec ses tests de comportement.
   sauvegarde l'est par le début de l'exécution qui l'a produite : dans État des sources,
   « Dernière sauvegarde » de « Services », colonne « Dernière sauvegarde (UTC) » et ligne
   « Détail » de la section « Sauvegardes », et la note « dernière réussite par « plan » le … ».
+  L'ancienneté d'une ligne est comptée depuis cette même date. L'exécution retenue a commencé
+  avant la sauvegarde et fini après ; sans elle, la ligne garde l'heure de la sauvegarde.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et

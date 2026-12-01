@@ -7,6 +7,7 @@ import { Counts } from './Counts.js';
 import {
   STATE_COMPLIANCE,
   StateBadge,
+  backupAge,
   backupAt,
   cardLine,
   serviceOf,
@@ -28,7 +29,7 @@ export function failureNote(r: Row): string | undefined {
   return by ? `${head} · dernière réussite par « ${by.plan} » le ${dateTimeOf(by.at)} UTC` : head;
 }
 
-const COLUMNS: Column<Row>[] = [
+const columns = (generatedAt: string): Column<Row>[] => [
   {
     header: 'Source',
     className: 'card-title address',
@@ -47,7 +48,11 @@ const COLUMNS: Column<Row>[] = [
     className: 'card-hidden',
     cell: (r) => dateTimeOrDash(backupAt(r)),
   },
-  { header: 'Ancienneté', className: 'nowrap card-hidden', cell: (r) => ageLabel(r.ageHours) },
+  {
+    header: 'Ancienneté',
+    className: 'nowrap card-hidden',
+    cell: (r) => ageLabel(backupAge(r, generatedAt)),
+  },
   {
     header: 'État',
     className: 'card-nolabel',
@@ -67,7 +72,11 @@ const COLUMNS: Column<Row>[] = [
     className: 'card-only',
     cell: (r) => {
       const at = dateTimeOf(backupAt(r));
-      return cardLine([contentLabel(r), at === '' ? '' : `${at} UTC`, ageLabel(r.ageHours)]);
+      return cardLine([
+        contentLabel(r),
+        at === '' ? '' : `${at} UTC`,
+        ageLabel(backupAge(r, generatedAt)),
+      ]);
     },
   },
 ];
@@ -93,7 +102,7 @@ export function Backups({ report }: { report: StatusReport }) {
         <DataTable
           caption="État par source et par contenu"
           hideCaption
-          columns={COLUMNS}
+          columns={columns(report.generatedAt)}
           rows={rows}
           rowKey={(r) => `${r.kind}/${r.sourceId}/${r.workload}`}
           rowClassName={(r) => (effectiveState(r) === 'ok' ? 'row-ok' : undefined)}

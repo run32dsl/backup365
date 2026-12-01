@@ -445,10 +445,11 @@ export function annotateFailures(
 
 /**
  * Date chaque dernière sauvegarde par le début de l'exécution qui l'a produite, comme l'accueil,
- * Activités et Plans de protection : la première exécution réussie, avec point de restauration,
- * d'un plan couvrant la source (et portant sur elle), terminée à l'heure de la sauvegarde ou
- * après. Sans telle exécution (sauvegarde plus ancienne que l'historique lu), la ligne est rendue
- * telle quelle.
+ * Activités et Plans de protection : une exécution réussie, avec point de restauration, d'un plan
+ * couvrant la source (et portant sur elle), commencée à l'heure de la sauvegarde ou avant et
+ * terminée à cette heure ou après ; la première terminée si plusieurs conviennent. Une exécution
+ * commencée après la sauvegarde ne l'a pas produite (#708). Sans telle exécution, la ligne est
+ * rendue telle quelle : elle garde l'heure de la sauvegarde.
  */
 export function annotateBackupStarts(
   rows: readonly StatusRow[],
@@ -468,7 +469,7 @@ export function annotateBackupStarts(
           (r.noSnapshotReason ?? null) === null &&
           (r.itemId === undefined || r.itemId === row.sourceId) &&
           end >= at &&
-          !Number.isNaN(Date.parse(r.startedAt))
+          Date.parse(r.startedAt) <= at
           ? [{ end, startedAt: r.startedAt }]
           : [];
       })
