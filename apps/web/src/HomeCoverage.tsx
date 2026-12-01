@@ -237,9 +237,16 @@ export function listedFailures(listed: readonly RunEvent[]): { plan: string; at:
 export function withListedFailures(state: Overview, listed: readonly RunEvent[]): Overview {
   const failures = listedFailures(listed);
   if (state.state !== 'failed' || failures.length === 0) return state;
-  // Le compteur « En échec » ne compte jamais moins de plans que la carte n'en nomme.
-  const failed = Math.max(state.plans.failed, failures.length);
-  return { ...state, plans: { ...state.plans, failed }, lastFailure: failures[0]!, failures };
+  // « En échec » compte au moins les plans nommés, hors plans en cours ; le complément est pris sur
+  // « à jour » puis « en retard », pour que la somme des compteurs reste le total (#738).
+  const running = new Set(listed.filter((e) => e.result === 'running').map((e) => e.planName));
+  const { plans } = state;
+  const missing = Math.max(0, failures.filter((f) => !running.has(f.plan)).length - plans.failed);
+  const fromOk = Math.min(missing, plans.operational);
+  const fromLate = Math.min(missing - fromOk, plans.late);
+  const failed = plans.failed + fromOk + fromLate;
+  const counts = { failed, operational: plans.operational - fromOk, late: plans.late - fromLate };
+  return { ...state, plans: { ...plans, ...counts }, lastFailure: failures[0]!, failures };
 }
 
 /**

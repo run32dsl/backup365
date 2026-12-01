@@ -258,8 +258,9 @@ export function OverviewView({
       <Card id="overview-plans" title="Plans">
         {plans.total === 0 ? (
           <p>Aucun plan pour l’instant.</p>
-        ) : plans.waiting === plans.total ? (
+        ) : state.state === 'pending' ? (
           // Aucun plan n'a de résultat : la pastille de la carte « Sauvegarde », pas de retard (#600).
+          // Une première exécution en cours ou en file n'est pas comptée « en attente » (#738).
           <>
             <div>
               <StatusPill status="pending" />

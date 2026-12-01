@@ -2,7 +2,11 @@
 export interface Overview {
   /** `unconfigured` : aucun plan. `pending` : des plans, mais aucun résultat encore. */
   state: 'operational' | 'unconfigured' | 'pending' | 'failed';
-  /** `running` et `queued` : plans en cours et plans en file, comme dans la liste des plans. */
+  /**
+   * Chaque plan est compté une seule fois, les compteurs font le total (#738). `running` et
+   * `queued` : plans en cours et plans en file, comme dans la liste des plans ; ils priment sur
+   * l'état de la dernière exécution.
+   */
   plans: {
     total: number;
     operational: number;

@@ -382,8 +382,11 @@ export function homeScenario({ plans, runs }, real, now) {
   const failures = latests
     .filter((r) => r?.result === 'failed')
     .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
-  // Comme le serveur : un plan sans exécution terminée attend, il n'est compté dans aucun état.
-  const count = (state) => plans.filter((p, i) => latests[i] && stateOf(p) === state).length;
+  // Comme le serveur : chaque plan compté une fois ; en cours, puis en file, priment sur l'état, et
+  // un plan sans exécution terminée attend, il n'est compté dans aucun état (#600, #738).
+  const busy = (i) => items[i].running || items[i].queued;
+  const count = (state) =>
+    plans.filter((p, i) => !busy(i) && latests[i] && stateOf(p) === state).length;
   const running = items.filter((p) => p.running).length;
   const overview = {
     state:
@@ -401,7 +404,7 @@ export function homeScenario({ plans, runs }, real, now) {
       queued: items.filter((p) => p.queued && !p.running).length,
       failed: count('failed'),
       late: count('late'),
-      waiting: latests.filter((r) => !r).length,
+      waiting: latests.filter((r, i) => !busy(i) && !r).length,
     },
     lastBackupAt: lastSuccess?.finishedAt ?? null,
     lastBackupPlan: lastSuccess?.planName ?? null,

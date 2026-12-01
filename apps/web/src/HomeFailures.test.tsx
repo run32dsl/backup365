@@ -146,10 +146,40 @@ describe('Home: the « Sauvegarde » card cites only failures listed in « Derni
     expect(card).toMatch(/En échec\s*3/u);
   });
 
-  it('never counts fewer failed plans than the card names', () => {
-    const { card } = home(eventsOf(true), overviewOf(1));
+  it('never counts fewer failed plans than the card names, taken from the up-to-date ones', () => {
+    // Sans l'exécution en cours : « Boîte direction » n'est qu'en échec.
+    const overview = overviewOf(1);
+    const plans = { ...overview.plans, operational: 2, running: 0 };
+    const { card } = home(eventsOf(true).slice(1), { ...overview, plans });
     expect(card).toContain(text('2 plans en échec : « Boîtes mail'));
     expect(card).toMatch(/En échec\s*2/u);
+    // Le plan ajouté aux échecs n'est plus compté à jour : 1 + 2 = 3 (#738).
+    expect(card).toContain('1 plan à jour sur 3');
+  });
+
+  it('counts a running failed plan once, « En cours », and the counts add up to the total (#738)', () => {
+    // Réponse du serveur : « Boîte direction » en cours prime sur son échec.
+    const plans = {
+      total: 3,
+      operational: 1,
+      running: 1,
+      queued: 0,
+      failed: 1,
+      late: 0,
+      waiting: 0,
+    };
+    const reading = homeReading(true, { ...overviewOf(1), plans }, linked, {
+      plans: [],
+      events: eventsOf(true),
+    });
+    const counted = reading.overview as Overview;
+    const { total, ...counts } = counted.plans;
+    expect(counts).toMatchObject({ operational: 1, running: 1, failed: 1 });
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(total);
+    const card = text(renderToStaticMarkup(<OverviewView state={counted} admin onRetry={noop} />));
+    expect(card).toContain('1 plan à jour sur 3');
+    expect(card).toMatch(/En échec\s*1/u);
+    expect(card).toMatch(/En cours\s*1/u);
   });
 
   // L'échec du serveur est alors plus ancien que toutes les lignes listées : il reste dit.
