@@ -6,7 +6,7 @@ import { AuthBlock } from './AuthBlock.js';
 import { CodeField } from './CodeView.js';
 import { Field, text } from './Field.js';
 
-export const TOTP_ENABLED = 'Double authentification activée.';
+export const TOTP_ENABLED = 'Vérification en deux étapes activée.';
 
 /** Clé lisible : groupes de 4 caractères, comme les applications l'affichent. */
 export const groupedKey = (key: string): string => key.replace(/(.{4})(?=.)/g, '$1 ');
@@ -37,7 +37,7 @@ export function TotpView({
 }) {
   return (
     <AuthBlock plain>
-      <h1>Double authentification</h1>
+      <h1>Vérification en deux étapes</h1>
       <p>
         En plus du mot de passe, la console demande à chaque connexion un code à 6 chiffres. Ce code
         est affiché par une application d’authentification installée sur votre téléphone.
@@ -53,7 +53,7 @@ export function TotpView({
           <p className="totp-state">Pas encore activée sur votre compte.</p>
           {error && <FailureAlert problem={error} />}
           <Button busy={busy} onClick={onStart}>
-            Activer la double authentification
+            Activer la vérification en deux étapes
           </Button>
         </>
       )}

@@ -3,7 +3,7 @@ import { ROLE_LABELS } from '../accounts.js';
 import { AccessDenied } from '../AccessDenied.js';
 import { TOTP_HASH } from '../routes.js';
 import type { User } from '../session.js';
-import { Alert } from '../ui/index.js';
+import { Alert, Button } from '../ui/index.js';
 import type { navEntries } from './routing.js';
 
 /** Identifier that wraps only after « @ » (browsers also break at a hyphen), never inside a word. */
@@ -81,7 +81,7 @@ export function ConsoleView({
 }: {
   /** La page « Mot de passe » (lien du pied de barre) est ouverte. */
   passwordCurrent?: boolean;
-  /** La page « Double authentification » (lien du pied de barre) est ouverte. */
+  /** La page « Vérification en deux étapes » (lien du pied de barre) est ouverte. */
   totpCurrent?: boolean;
   user: User;
   entries: ReturnType<typeof navEntries>;
@@ -145,17 +145,22 @@ export function ConsoleView({
               {!user.oidc && (
                 <>
                   <a href="#/password" aria-current={passwordCurrent ? 'page' : undefined}>
-                    Mot de passe
+                    <span className="nav-icon" aria-hidden="true">
+                      ✱
+                    </span>
+                    <span className="nav-label">Mot de passe</span>
                   </a>
                   <a href={TOTP_HASH} aria-current={totpCurrent ? 'page' : undefined}>
-                    {/* Césure possible (trait d'union conditionnel) : la barre est étroite. */}
-                    {'Double authentifi­cation'}
+                    <span className="nav-icon" aria-hidden="true">
+                      ✓
+                    </span>
+                    <span className="nav-label">Vérification en deux étapes</span>
                   </a>
                 </>
               )}
-              <button type="button" onClick={onLogout}>
+              <Button variant="secondary" onClick={onLogout}>
                 Se déconnecter
-              </button>
+              </Button>
             </div>
           </div>
         </aside>

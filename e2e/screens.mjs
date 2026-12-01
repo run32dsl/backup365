@@ -548,7 +548,7 @@ export const SCREENS = [
     role: 'admin',
     prepare: async (page) => {
       await mockTotpSetup(page);
-      await page.getByRole('button', { name: 'Activer la double authentification' }).click();
+      await page.getByRole('button', { name: 'Activer la vérification en deux étapes' }).click();
       await page.getByLabel(TOTP_CODE_LABEL).waitFor();
     },
   },
@@ -559,11 +559,11 @@ export const SCREENS = [
     prepare: async (page) => {
       await mockTotpSetup(page);
       await page.route('**/api/auth/totp/enable', (route) => route.fulfill({ status: 204 }));
-      await page.getByRole('button', { name: 'Activer la double authentification' }).click();
+      await page.getByRole('button', { name: 'Activer la vérification en deux étapes' }).click();
       await page.getByLabel('Mot de passe actuel', { exact: true }).fill('demonstration-admin');
       await page.getByLabel(TOTP_CODE_LABEL).fill('123456');
       await page.getByRole('button', { name: 'Activer', exact: true }).click();
-      await page.getByText('Double authentification activée.').waitFor();
+      await page.getByText('Vérification en deux étapes activée.').waitFor();
     },
   },
   // Pied de page (version) : thème sombre, puis version d'une image construite, avant et après

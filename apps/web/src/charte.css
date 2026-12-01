@@ -230,19 +230,21 @@ a {
   flex-direction: column;
   gap: var(--space-2);
   color: var(--muted);
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   text-align: center;
-  overflow-wrap: anywhere;
 }
 .sidebar-account {
   display: flex;
   flex-direction: column;
+}
+/* Pied de barre : libellés coupés entre les mots seulement (« Vérification / en deux / étapes »). */
+.sidebar-footer a {
   overflow-wrap: normal;
 }
 .sidebar-footer button {
+  width: 100%;
   padding: 0 var(--space-1);
-  font-size: 0.6875rem;
-  overflow-wrap: anywhere;
+  font-size: 0.75rem;
 }
 
 main {

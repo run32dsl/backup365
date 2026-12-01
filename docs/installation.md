@@ -11,7 +11,7 @@ Une machine, une commande. Pour le dossier de validation avant des données rée
   ligne : sa perte rend les sauvegardes illisibles). Elle chiffre aussi les clés de double
   authentification des comptes : la changer empêche ces comptes de se connecter. Sans elle,
   la double authentification ne peut pas être activée. Chaque compte local l'active, s'il le
-  souhaite, avec le lien « Double authentification » en bas de la barre latérale. Pour l'instant,
+  souhaite, avec le lien « Vérification en deux étapes » en bas de la barre latérale. Pour l'instant,
   un compte dont le téléphone est perdu n'a aucun recours dans la console.
 
 ## Lancement

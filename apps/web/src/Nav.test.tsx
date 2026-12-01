@@ -1,5 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { renderToString } from 'react-dom/server';
+import { TotpView } from './login/TotpPage.js';
+import { TOTP_HASH } from './routes.js';
+import { Button } from './ui/index.js';
 import {
   closeMenuOnEscape,
   ConsoleView,
@@ -66,8 +70,56 @@ describe('confirmation after a password change', () => {
 describe('password link', () => {
   it('is current only on the password page', () => {
     const on = renderToString(view(false, { passwordCurrent: true }));
-    expect(on).toContain('<a href="#/password" aria-current="page">Mot de passe</a>');
+    expect(on).toContain(
+      '<a href="#/password" aria-current="page"><span class="nav-icon" aria-hidden="true">✱</span><span class="nav-label">Mot de passe</span></a>',
+    );
     expect(renderToString(view(false))).not.toContain('href="#/password" aria-current');
+  });
+});
+
+describe('sidebar footer', () => {
+  it('names the second-factor entry like Microsoft 365, the page h1 starting with that label', () => {
+    const html = renderToString(view(false, { totpCurrent: true }));
+    expect(html).toContain(
+      `<a href="${TOTP_HASH}" aria-current="page"><span class="nav-icon" aria-hidden="true">✓</span><span class="nav-label">Vérification en deux étapes</span></a>`,
+    );
+    expect(renderToString(<TotpView enabled={false} />)).toContain(
+      '<h1>Vérification en deux étapes</h1>',
+    );
+  });
+
+  it('has no soft hyphen in the sidebar source, and logs out with a secondary Button', () => {
+    const source = readFileSync(new URL('./app/ConsoleView.tsx', import.meta.url), 'utf8');
+    expect(source).not.toContain('\u00AD');
+    expect(renderToString(view(false))).toMatch(
+      /<button[^>]*class="btn btn-secondary"[^>]*>Se déconnecter<\/button>/,
+    );
+  });
+
+  it('keeps every footer text at 0.75rem at least on the desktop sidebar', () => {
+    const css = readFileSync(new URL('./charte.css', import.meta.url), 'utf8');
+    const rules = [...css.matchAll(/([^{}]*\.sidebar-footer[^{}]*)\{([^}]*)\}/g)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [, , body] of rules) {
+      for (const [, size] of body!.matchAll(/font-size:\s*([\d.]+)rem/g)) {
+        expect(Number(size)).toBeGreaterThanOrEqual(0.75);
+      }
+    }
+  });
+
+  it('wraps footer labels between words only, on a target of 44 px at least', () => {
+    const css = readFileSync(new URL('./charte.css', import.meta.url), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    const body = (selector: string) =>
+      [...css.matchAll(/([^{}]*)\{([^}]*)\}/g)]
+        .filter(([, sel]) => sel!.split(',').some((s) => s.trim() === selector))
+        .map(([, , b]) => b)
+        .join('');
+    expect(body('.sidebar-footer a')).toMatch(/overflow-wrap:\s*normal/);
+    expect(body('.sidebar-footer a')).toMatch(/min-height:\s*2\.75rem/);
+    expect(body('.sidebar-footer')).not.toMatch(/overflow-wrap:\s*anywhere/);
   });
 });
 
@@ -84,8 +136,8 @@ describe('keyboard path of the console', () => {
       '▤Sources',
       '↺Restaurer',
       '≡Activités',
-      'Mot de passe',
-      'Double authentifi­cation',
+      '✱Mot de passe',
+      '✓Vérification en deux étapes',
       'Se déconnecter',
       'Contenu',
     ]);
@@ -94,7 +146,7 @@ describe('keyboard path of the console', () => {
   it('relies on native focusable elements only, with no positive tabindex', () => {
     const els = tree(true);
     const handled = els.filter((e) => typeof e.props.onClick === 'function');
-    expect(handled.map((e) => e.type)).toEqual(['a', 'button', 'button']);
+    expect(handled.map((e) => e.type)).toEqual(['a', 'button', Button]);
     expect(els.filter((e) => e.type === 'a').every((e) => typeof e.props.href === 'string')).toBe(
       true,
     );
