@@ -80,6 +80,32 @@ describe('page Stockage', () => {
     expect(html).toContain('+180 Go');
   });
 
+  it('plan sans mesure : sa ligne, « non mesuré » et « — », hors du total (#700)', () => {
+    const v = view(forecast);
+    const html = plain(
+      renderToStaticMarkup(
+        <StorageContent
+          state={{
+            ...v,
+            plans: [
+              v.plans[0]!,
+              { planId: 'p2', name: 'Créé après la mesure', bytes: null, change30: null },
+              v.plans[1]!,
+            ],
+          }}
+          period={30}
+          onPeriod={noop}
+          onRetry={noop}
+        />,
+      ),
+    );
+    expect(html).toMatch(
+      /Créé après la mesure<\/th><td[^>]*><span class="cell-muted">non mesuré<\/span><\/td><td[^>]*>—<\/td>/,
+    );
+    // Le total reste la somme des lignes mesurées : 1,10 To + 1,52 To, +180 Go.
+    expect(html).toMatch(/Total<\/strong><\/th><td[^>]*>2,62 To<\/td><td[^>]*>\+180 Go<\/td>/);
+  });
+
   it('au seuil : avertissement ; plein : erreur à la place', () => {
     const warning = render({
       ...forecast,

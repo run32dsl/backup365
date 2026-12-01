@@ -185,16 +185,23 @@ export interface StorageRow {
   change30: number | null;
 }
 
+/** Ligne d'un plan : `bytes` vaut `null` tant que le plan n'a pas de mesure (« non mesuré »). */
+export interface PlanStorageRow extends Omit<StorageRow, 'bytes'> {
+  bytes: number | null;
+}
+
 /**
- * Volumes par service et par plan d'après la dernière mesure. Les plans inconnus (supprimés)
- * rejoignent « Autres données » (`planId: null`), qui reçoit aussi ce qu'aucun plan ne couvre.
+ * Volumes par service et par plan d'après la dernière mesure, les plans dans l'ordre de `plans`.
+ * Un plan absent de la dernière mesure (créé depuis) garde sa ligne, au volume inconnu (`null`),
+ * et ne compte pas dans « Autres données ». Les plans inconnus (supprimés) rejoignent « Autres
+ * données » (`planId: null`), qui reçoit aussi ce qu'aucun plan ne couvre.
  */
 export function storageBreakdown(
   measures: readonly StorageMeasure[],
   plans: readonly { id: string; name: string }[],
 ): {
   services: (StorageRow & { service: StorageService })[];
-  plans: (StorageRow & { planId: string | null; name: string | null })[];
+  plans: (PlanStorageRow & { planId: string | null; name: string | null })[];
 } {
   const recent = measuresWithin(measures, FORECAST_WINDOW_DAYS);
   const first = recent[0];
@@ -213,12 +220,15 @@ export function storageBreakdown(
   return {
     services,
     plans: [
-      ...known.map((p) => ({
-        planId: p.id,
-        name: p.name,
-        bytes: last.byPlan[p.id]!,
-        change30: change(last.byPlan[p.id]!, first.byPlan[p.id]),
-      })),
+      ...plans.map((p) => {
+        const bytes = last.byPlan[p.id];
+        return {
+          planId: p.id,
+          name: p.name,
+          bytes: bytes ?? null,
+          change30: bytes === undefined ? null : change(bytes, first.byPlan[p.id]),
+        };
+      }),
       { planId: null, name: null, bytes: others(last), change30: others(last) - others(first) },
     ],
   };

@@ -155,6 +155,28 @@ describe('storageBreakdown', () => {
       { planId: null, name: null, bytes: 30, change30: 10 },
     ]);
   });
+
+  it('garde la ligne d’un plan absent de la dernière mesure, au volume inconnu, à sa place (#700)', () => {
+    const measure = (day: string, a: number, total: number): StorageMeasure => ({
+      day,
+      totalBytes: total,
+      byService: { mail: total, onedrive: 0, sharepoint: 0, other: 0 },
+      byPlan: { a },
+    });
+    const rows = storageBreakdown(
+      [measure('2026-10-31', 60, 80), measure(TODAY, 100, 130)],
+      [
+        { id: 'new', name: 'Créé après la mesure' },
+        { id: 'a', name: 'Plan A' },
+      ],
+    );
+    expect(rows.plans).toEqual([
+      { planId: 'new', name: 'Créé après la mesure', bytes: null, change30: null },
+      { planId: 'a', name: 'Plan A', bytes: 100, change30: 40 },
+      // Le plan non mesuré n'ôte rien : « Autres données » = total − plans mesurés.
+      { planId: null, name: null, bytes: 30, change30: 10 },
+    ]);
+  });
 });
 
 describe('textes', () => {
