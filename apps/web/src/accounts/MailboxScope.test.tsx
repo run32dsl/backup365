@@ -37,6 +37,38 @@ describe('boîtes autorisées dans le tableau des comptes', () => {
     expect(html).not.toContain('aria-label="Boîtes autorisées : root"');
   });
 
+  it('lays the actions on the row grid, « Désactiver » last (#681)', () => {
+    const html = renderToString(
+      <AccountsView
+        state={[
+          account({ id: 1, username: 'root', role: 'admin' }),
+          account({ id: 3, username: 'libre' }),
+        ]}
+      />,
+    );
+    const cells = html.match(/<div class="button-row row-actions acct-actions">.*?<\/div>/gs) ?? [];
+    expect(cells).toHaveLength(2);
+    for (const cell of cells) {
+      const buttons = cell.match(/<button[^>]*>/g) ?? [];
+      expect(buttons.at(-1)).toContain('aria-label="Désactiver : ');
+      expect(buttons.at(-1)).toContain('class="btn btn-danger action-half"');
+      expect(buttons.at(-2)).toContain('aria-label="Modifier le rôle : ');
+      expect(buttons.at(-2)).toContain('class="btn btn-secondary action-half"');
+    }
+    // Opérateur : « Réinitialiser » et « Boîtes autorisées » côte à côte ; administrateur : seul.
+    expect(cells[0]).not.toContain('action-pair');
+    expect(cells[1]?.match(/action-pair/g)).toHaveLength(2);
+  });
+
+  it('keeps « Réactiver » last for a disabled account (#681)', () => {
+    const html = renderToString(
+      <AccountsView state={[account({ id: 4, username: 'ancien', disabled: true })]} />,
+    );
+    const buttons = html.match(/<button[^>]*>/g) ?? [];
+    expect(buttons.at(-1)).toContain('aria-label="Réactiver : ancien"');
+    expect(buttons.at(-1)).toContain('action-half');
+  });
+
   it('words each case simply', () => {
     expect(scopeSummary(account({ role: 'admin' }))).toBeNull();
     expect(scopeSummary(account({ mailboxScope: null }))).toBe('Toutes les boîtes');
