@@ -10,6 +10,7 @@ import { FAILED_RUNS_HASH, runsHash } from '../activities/runs.js';
 import { Alert, DataTable, StatusPill, type Column } from '../ui/index.js';
 import {
   StateBadge,
+  backupAge,
   backupAt,
   cardLine,
   scopeLabel,
@@ -69,6 +70,7 @@ function reconcile(
   s: ServiceEntry,
   rows: readonly Row[],
   plans: PlanComplianceReport | null | undefined,
+  generatedAt: string,
 ): ServiceEntry & Partial<Late> {
   const own = fromRows(s.service, rows);
   // Plusieurs plans listés : le pire état l'emporte (un échec n'est pas masqué par un retard).
@@ -81,7 +83,7 @@ function reconcile(
     hasPlan,
     // La date d'un service est celle de la plus récente ligne du tableau « Sauvegardes ».
     lastSnapshotAt: backupAt(own.last),
-    ageHours: own.last.ageHours,
+    ageHours: backupAge(own.last, generatedAt),
     state: own.state,
     awaitingFirstRun: false,
   };
@@ -234,7 +236,7 @@ export function Services({ report }: { report: StatusReport }) {
         caption="État par service"
         hideCaption
         columns={serviceColumns(rows)}
-        rows={services.map((s) => reconcile(s, rows, report.plans))}
+        rows={services.map((s) => reconcile(s, rows, report.plans, report.generatedAt))}
         rowKey={(s) => s.service}
         rowClassName={(s) => (s.hasPlan ? undefined : 'row-muted')}
       />
@@ -245,7 +247,7 @@ export function Services({ report }: { report: StatusReport }) {
 /** Services sans aucun plan ; vide tant que la synthèse des services est absente ou en erreur. */
 export function unprotectedServices(report: StatusReport): ServiceEntry['service'][] {
   return (report.services ?? [])
-    .map((s) => reconcile(s, report.rows, report.plans))
+    .map((s) => reconcile(s, report.rows, report.plans, report.generatedAt))
     .filter((s) => !s.hasPlan)
     .map((s) => s.service);
 }

@@ -64,6 +64,8 @@ describe('Sources views structure', () => {
 describe('Sources cards on mobile', () => {
   const full: StatusReport = {
     ...report,
+    // Heure du rapport cohérente avec les anciennetés : 72 h et 3 h après les sauvegardes.
+    generatedAt: '2026-11-24T14:46:00.000Z',
     rows: [
       {
         kind: 'mailbox',

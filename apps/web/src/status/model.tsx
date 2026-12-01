@@ -23,6 +23,21 @@ export function backupAt(r: Pick<Row, 'lastSnapshotAt' | 'lastBackupStartedAt'>)
   return r.lastBackupStartedAt ?? r.lastSnapshotAt;
 }
 
+/**
+ * Ancienneté affichée, en heures entières : comptée depuis `backupAt` à l'heure du rapport, pour
+ * que la date et l'ancienneté d'une ligne décrivent le même instant (#708). À défaut de date
+ * lisible, celle du serveur.
+ */
+export function backupAge(
+  r: Pick<Row, 'lastSnapshotAt' | 'lastBackupStartedAt' | 'ageHours'>,
+  generatedAt: string,
+): number | null {
+  const at = Date.parse(backupAt(r) ?? '');
+  const now = Date.parse(generatedAt);
+  if (r.ageHours === null || Number.isNaN(at) || Number.isNaN(now)) return r.ageHours;
+  return Math.floor(Math.max(0, now - at) / 3_600_000);
+}
+
 /** Mêmes états et mêmes libellés pour les sauvegardes et pour les plans. */
 export const STATE_COMPLIANCE: Record<BackupState, ComplianceState> = {
   ok: 'compliant',

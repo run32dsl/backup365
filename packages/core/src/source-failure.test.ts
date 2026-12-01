@@ -86,9 +86,9 @@ describe('annotateFailures', () => {
 });
 
 describe('dates by the run start, not by the restore point (#706)', () => {
-  // Le point de restauration est daté 09:19, l'exécution de « Messagerie Direction » démarre à
-  // 09:20 et finit à 09:21 : les autres écrans la datent de 09:20.
-  const snapshot = '2026-12-01T09:19:30.000Z';
+  // L'exécution de « Messagerie Direction » démarre à 09:20:10 et finit à 09:21, le point de
+  // restauration est daté 09:20:30 : les autres écrans la datent de 09:20.
+  const snapshot = '2026-12-01T09:20:30.000Z';
   const started = '2026-12-01T09:20:10.000Z';
   const finished = '2026-12-01T09:21:00.000Z';
   const rows = [{ ...row('a@example.test'), lastSnapshotAt: snapshot }];
@@ -131,5 +131,24 @@ describe('dates by the run start, not by the restore point (#706)', () => {
     expect(annotateBackupStarts(rows, [goodPlan], () => [empty])).toEqual(rows);
     const onedrive = { ...goodPlan, dataTypes: ['onedrive'] as const };
     expect(annotateBackupStarts(rows, [onedrive], runsOf)).toEqual(rows);
+  });
+
+  it('never takes a successful run that started after the backup (#708)', () => {
+    // Sauvegarde du 28/11 06:49 ; l'exécution du 01/12 04:49 ne l'a pas copiée.
+    const old = [{ ...row('a@example.test'), lastSnapshotAt: '2026-11-28T06:49:00.000Z' }];
+    const later: PlanRun = {
+      itemId: 'a@example.test',
+      startedAt: '2026-12-01T04:49:00.000Z',
+      finishedAt: '2026-12-01T05:49:00.000Z',
+      status: 'success',
+    };
+    expect(annotateBackupStarts(old, [goodPlan], () => [later])).toEqual(old);
+    const producer: PlanRun = {
+      ...later,
+      startedAt: '2026-11-28T06:30:00.000Z',
+      finishedAt: '2026-11-28T07:00:00.000Z',
+    };
+    const [a] = annotateBackupStarts(old, [goodPlan], () => [later, producer]);
+    expect(a?.lastBackupStartedAt).toBe(producer.startedAt);
   });
 });
