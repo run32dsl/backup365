@@ -3,6 +3,7 @@ import { scheduleWindowLabel, type DataType } from '@backup365/core';
 import { describe, expect, it } from 'vitest';
 import { DeleteForm } from './plans/DeleteDialog.js';
 import { PlanRecap } from './plans/PlanRecap.js';
+import { withAddresses, withNowrapDate } from './plans/planColumns.js';
 import { PlansListView } from './plans/PlansListView.js';
 import { PlanWizard } from './plans/wizard/PlanWizard.js';
 import { AUDIT_REMINDER } from './RestoreJourney.js';
@@ -410,6 +411,27 @@ describe('PlansListView', () => {
     const operatorHtml = list([plan, other].map(asOperator), false);
     expect(operatorHtml).toContain(all);
     expect(operatorHtml).toContain(nb('OneDrive · 2 boîtes choisies · toutes les 24 h'));
+  });
+
+  it('renders an address of the plan summary with Address, cut after the « @ » only (#696)', () => {
+    const html = renderToStaticMarkup(
+      <>{withAddresses(nb('Boîtes mail · marc.lefevre@exemple.fr · toutes les 24 h'))}</>,
+    );
+    expect(html).toBe(
+      `${nb('Boîtes mail · ')}<span class="addr addr-short"><span class="addr-local">marc.lefevre@</span><span class="addr-domain">exemple.fr</span></span>${nb(' · toutes les 24 h')}`,
+    );
+    expect(renderToStaticMarkup(<>{withAddresses(nb('OneDrive · 2 boîtes choisies'))}</>)).toBe(
+      nb('OneDrive · 2 boîtes choisies'),
+    );
+  });
+
+  it('keeps the date and time of the last run on one line, whatever the font (#696)', () => {
+    expect(renderToStaticMarkup(<>{withNowrapDate(lastRunLabel(plan))}</>)).toBe(
+      'Réussie, <span class="nowrap">14/11/2026 06:00</span>',
+    );
+    expect(renderToStaticMarkup(<>{withNowrapDate('Pas encore sauvegardé')}</>)).toBe(
+      'Pas encore sauvegardé',
+    );
   });
 
   it('never splits a number from its unit in a plan description', () => {

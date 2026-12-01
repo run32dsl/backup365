@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { scheduleWindowLabel } from '@backup365/core';
 import {
   MESSAGES,
@@ -10,7 +11,27 @@ import {
   type SourcesReport,
 } from '../plans.js';
 import { runsHash } from '../activities/runs.js';
-import { Button, StatusPill, type Column } from '../ui/index.js';
+import { Address, Button, StatusPill, type Column } from '../ui/index.js';
+
+/** Les adresses de la synthèse passent par `Address` : coupées après le « @ » seulement. */
+export function withAddresses(text: string): ReactNode[] {
+  return text
+    .split(/([^\s·]+@[^\s·]+)/u)
+    .map((part, i) => (i % 2 === 1 ? <Address key={i} value={part} /> : part));
+}
+
+/** « Réussie, 01/12/2026 05:54 » : la date et l'heure restent sur une ligne, quelle que soit la
+ *  police ; seul le statut peut passer au-dessus. */
+export function withNowrapDate(label: string): ReactNode {
+  const i = label.lastIndexOf(', ');
+  if (i < 0) return label;
+  return (
+    <>
+      {label.slice(0, i + 2)}
+      <span className="nowrap">{label.slice(i + 2)}</span>
+    </>
+  );
+}
 
 export function planColumns(
   admin: boolean,
@@ -30,7 +51,9 @@ export function planColumns(
       cell: (p) => (
         <div>
           <span className="nowrap-wide">{p.name}</span>
-          <small className="state-note plan-summary">{planSummary(p, mailboxes)}</small>
+          <small className="state-note plan-summary">
+            {withAddresses(planSummary(p, mailboxes))}
+          </small>
           {scheduleWindowLabel(p.rpoHours) && (
             <small className="state-note plan-summary">{scheduleWindowLabel(p.rpoHours)}</small>
           )}
@@ -60,7 +83,7 @@ export function planColumns(
       className: 'card-wide plan-last-run',
       cell: (p) => (
         <>
-          {lastRunLabel(p)}
+          {withNowrapDate(lastRunLabel(p))}
           <a className="state-link" href={runsHash(p.id)} aria-label={`Historique de ${p.name}`}>
             Historique
           </a>

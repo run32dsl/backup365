@@ -830,6 +830,13 @@ select[aria-disabled='true'] {
 .plan-summary {
   overflow-wrap: anywhere;
 }
+/* Sauf une adresse (`Address`) en tableau : coupée après le « @ » seulement (issue #696). En
+   carte, une adresse plus large que l'écran peut encore se couper ailleurs. */
+@media (min-width: 56.26rem) {
+  .plan-summary .addr {
+    overflow-wrap: normal;
+  }
+}
 
 /* Entre 900 et 1280 px le tableau de résultats peut dépasser la zone de contenu : il défile dans son conteneur, la page ne déborde pas. */
 @media (min-width: 56.26rem) and (max-width: 79.99rem) {
@@ -1662,6 +1669,33 @@ a.btn-secondary {
 @media (min-width: 56.26rem) and (max-width: 75rem) {
   .data-table .row-actions.acct-actions {
     width: 22rem;
+  }
+  /* Plans entre 900 et 1200 px (issue #696) : 15 rem d'actions, 16 rem d'état et un en-tête
+     insécable faisaient déborder la page. Même grille, plus étroite et identique d'un plan à
+     l'autre ; « État » cède de la place ; « Dernière exécution (UTC) » et le nom du plan passent
+     à la ligne. La police système varie (DejaVu Sans, plus large, sous Linux) : 14 rem laissent
+     « Supprimer » sur une ligne, et un nom long ne force plus la largeur du tableau. La date et
+     l'heure de la dernière exécution sont insécables (`.nowrap`, planColumns.tsx). */
+  .data-table .row-actions:not(.acct-actions) {
+    width: 14rem;
+  }
+  /* Cellule « Plan » seulement (celle qui porte la synthèse) : assez large pour « OneDrive et
+     SharePoint » sans couper un mot de la synthèse. */
+  .data-table td.card-title:has(.plan-summary) {
+    min-width: 12rem;
+  }
+  .data-table td.card-title:has(.plan-summary) .nowrap-wide {
+    white-space: normal;
+  }
+  .data-table .row-actions:not(.acct-actions) .btn {
+    padding-inline: var(--space-1);
+    white-space: normal;
+  }
+  .data-table td.compliance-cell {
+    min-width: 11rem;
+  }
+  .data-table th.plan-last-run {
+    white-space: normal;
   }
 }
 /* Bouton du bandeau d'erreur : pleine largeur sur mobile, comme les actions de la page. */

@@ -662,6 +662,80 @@ for (const width of WIDTHS) {
   });
 }
 
+// Bureau étroit (issue #696) : le tableau des plans de l'administrateur tient dans la page, les
+// trois actions de chaque plan sont visibles, « Supprimer » en bas à droite de la même grille.
+for (const width of [901, 1024, 1100, 1280]) {
+  test(`plans : le tableau de l’administrateur tient dans ${width} px`, async ({
+    browser,
+    baseURL,
+  }) => {
+    const context = await browser.newContext({
+      baseURL: baseURL!,
+      viewport: { width, height: 800 },
+    });
+    try {
+      await signInAs(context, baseURL!, 'admin');
+      const page = await context.newPage();
+      await page.goto('/#/plans');
+      await page.getByRole('table').waitFor();
+      // Un plan en retard avec sa note est dans la liste.
+      await expect(page.getByText(/sources? sur \d+ en retard/u)).toBeVisible();
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+        grids: [...document.querySelectorAll('tbody .row-actions')].map((grid) => {
+          const g = grid.getBoundingClientRect();
+          const boxes = [...grid.querySelectorAll('.btn')].map((b) => b.getBoundingClientRect());
+          const del = grid.querySelector('.btn-danger')!.getBoundingClientRect();
+          return {
+            width: Math.round(g.width),
+            right: Math.max(...boxes.map((b) => b.right)),
+            delRight: Math.round(g.right - del.right),
+            delBottom: Math.round(g.bottom - del.bottom),
+            delLeft: Math.round(del.left - g.left),
+            // « Supprimer » sur une ligne : même hauteur que « Lancer maintenant ».
+            delHeight: Math.round(del.height - boxes[0]!.height),
+          };
+        }),
+        // La date de dernière exécution n'est pas coupée au milieu d'un nombre.
+        lastRunWidths: [...document.querySelectorAll('td.plan-last-run')].map(
+          (td) => td.getBoundingClientRect().width,
+        ),
+        // Date et heure sur une seule ligne.
+        lastRunDates: [...document.querySelectorAll('td.plan-last-run .nowrap')].map(
+          (s) => s.getClientRects().length,
+        ),
+        // Partie locale et domaine d'une adresse : chacun sur une seule ligne (la coupe, s'il y
+        // en a une, tombe après le « @ »). L'espace sans largeur du domaine ne compte pas.
+        addresses: [...document.querySelectorAll('.plan-summary .addr')].map((a) =>
+          [a.querySelector('.addr-local')!, a.querySelector('.addr-domain')!].every((part) => {
+            const rects = [...part.getClientRects()].filter((r) => r.width > 1);
+            return new Set(rects.map((r) => Math.round(r.top))).size === 1;
+          }),
+        ),
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.innerWidth);
+      expect(layout.grids).toHaveLength(4);
+      for (const grid of layout.grids) {
+        expect(grid.right).toBeLessThanOrEqual(layout.innerWidth);
+        expect(grid.delRight).toBe(0);
+        expect(grid.delBottom).toBe(0);
+        expect(grid.delHeight).toBe(0);
+        expect(grid).toEqual(layout.grids[0]);
+      }
+      for (const w of layout.lastRunWidths) expect(w).toBeGreaterThanOrEqual(136);
+      expect(layout.lastRunDates.length).toBeGreaterThan(0);
+      for (const lines of layout.lastRunDates) expect(lines).toBe(1);
+      // Au-delà de 1200 px, la grille de 15 rem est inchangée.
+      expect(layout.grids[0]!.width).toBe(width > 1200 ? 240 : 224);
+      expect(layout.addresses.length).toBeGreaterThan(0);
+      expect(layout.addresses.every(Boolean)).toBe(true);
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test('le bandeau du mode démo est présent sur chaque écran', async ({ browser, baseURL }) => {
   // Les variantes de thème ou de version reprennent des écrans déjà parcourus.
   // Le test parcourt tous les écrans de `screens.mjs` : sa durée croît avec la liste.
