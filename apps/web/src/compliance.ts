@@ -19,6 +19,8 @@ export interface ComplianceSummary {
   plans: number;
   missingJustification: { id: string; name: string }[];
   accesses: { consultation: number; export: number; restauration: number };
+  /** Entrées sans motif : non demandé par la console, ou attendu mais absent (issue #720). */
+  reasons: { notAsked: number; missing: number };
 }
 
 export interface DossierFile {
@@ -121,11 +123,25 @@ export const reasonError = (reason: string): string | undefined =>
 export const totalAccesses = (s: ComplianceSummary): number =>
   s.accesses.consultation + s.accesses.export + s.accesses.restauration;
 
+/**
+ * Ce que le tableau du dossier montre des auteurs et des motifs : « leur motif » n'est promis
+ * que si chaque entrée en a un ; sinon, le nombre d'entrées sans motif et pourquoi (#720).
+ */
+export function reasonsSentence(s: ComplianceSummary): string {
+  const { notAsked, missing } = s.reasons;
+  if (notAsked === 0 && missing === 0) return 'avec leur auteur et leur motif';
+  const gaps = [
+    ...(notAsked > 0 ? [`motif non demandé pour ${notAsked}`] : []),
+    ...(missing > 0 ? [`motif absent pour ${missing}`] : []),
+  ];
+  return `avec leur auteur ; ${gaps.join(', ')}`;
+}
+
 /** Lignes du récapitulatif de l'étape « Vérifier ». */
 export function summaryLines(s: ComplianceSummary): string[] {
   return [
     `${plural(s.plans, 'plan')} de protection : contenu, durée, justification, stockage, chiffrement`,
-    `${plural(totalAccesses(s), 'consultation, export ou restauration', 'consultations, exports et restaurations')}, avec leur auteur et leur motif`,
+    `${plural(totalAccesses(s), 'consultation, export ou restauration', 'consultations, exports et restaurations')}, ${reasonsSentence(s)}`,
     COMPLIANCE_LABELS.integrity,
   ];
 }

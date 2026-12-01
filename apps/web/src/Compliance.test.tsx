@@ -33,6 +33,7 @@ const SUMMARY: ComplianceSummary = {
   plans: 3,
   missingJustification: [],
   accesses: { consultation: 30, export: 8, restauration: 4 },
+  reasons: { notAsked: 0, missing: 0 },
 };
 
 const text = (html: string) =>
@@ -119,6 +120,21 @@ describe('Conformité : vérifier', () => {
     expect(t).toContain(L.noContent);
     expect(t).toContain('Motif : Ticket INC-12345');
     expect(t).toContain(L.generate);
+  });
+
+  it('ne promet « leur motif » que si chaque entrée en a un (#720)', () => {
+    const line = (notAsked: number, missing: number) =>
+      summaryLines({ ...SUMMARY, reasons: { notAsked, missing } })[1];
+    expect(line(10, 0)).toBe(
+      '42 consultations, exports et restaurations, avec leur auteur ; motif non demandé pour 10',
+    );
+    expect(line(10, 1)).toBe(
+      '42 consultations, exports et restaurations, avec leur auteur ; motif non demandé pour 10, motif absent pour 1',
+    );
+    expect(line(0, 2)).toBe(
+      '42 consultations, exports et restaurations, avec leur auteur ; motif absent pour 2',
+    );
+    expect(line(0, 0)).toContain('avec leur auteur et leur motif');
   });
 
   it('signale les plans à compléter, l’absence de plan et une période vide', () => {

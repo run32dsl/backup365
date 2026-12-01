@@ -32,7 +32,12 @@ temps et pourquoi, et qui a consulté, exporté ou restauré des données. Le jo
   « Quoi » donne le type, le nombre et la source (boîte, OneDrive, site) ; jamais l'objet d'un
   mail, un chemin ou nom de fichier, ni les critères d'une recherche. Les champs techniques placés
   devant le motif (`from=…;to=…;`, `scope=…;`) sont retirés. Une information absente vaut « Non
-  renseigné ».
+  renseigné ». Pour une action où la console ne demande pas de motif (ouverture d'un mail,
+  recherche dans une boîte, liste de fichiers), le motif vaut « Non demandé pour cette action »,
+  en gris (issue #720). L'étape « Vérifier » ne promet « leur motif » que si chaque ligne en a un ;
+  sinon elle donne le nombre de motifs non demandés et absents. Une recherche filtrée sur une
+  boîte non identifiée par l'index écrit « boîte non identifiée ». Exiger un motif à l'ouverture
+  d'un mail ou à la recherche dans une boîte reste une question ouverte, laissée au PO.
 - **Intégrité** : la dernière empreinte est lue, puis `verify()` relit toute la chaîne. Le dossier
   donne le nombre d'entrées contrôlées, l'empreinte de la dernière lue, ou la première anomalie.
   Un journal altéré n'empêche pas la génération : les fichiers portent l'alerte.
