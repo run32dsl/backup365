@@ -1,4 +1,9 @@
-import type { StatusRow } from '@backup365/core';
+import {
+  NIGHT_WINDOW,
+  runIntervalMinutes,
+  staggerOffsetMinutes,
+  type StatusRow,
+} from '@backup365/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -95,6 +100,30 @@ describe('next backup', () => {
   });
   it('is null without plans', () => {
     expect(nextBackupAt([], now)).toBeNull();
+  });
+  it('falls on a start a plan can make at the capture time (#728)', () => {
+    // Captures : trois plans de nuit, « Messagerie Direction » (RPO 12 h, toutes les 6 h), 16:33.
+    const capture = new Date('2026-12-01T16:33:00Z');
+    for (const ids of [
+      ['n1', 'n2', 'n3', 'md'],
+      ['3f2a', '9c41', 'b7e0', '51d8'],
+    ]) {
+      const night = ids.slice(0, 3).map((id) => plan(id));
+      const direction = plan(ids[3]!, 12);
+      const next = nextBackupAt([...night, direction], capture)!;
+      expect(next.getTime()).toBeGreaterThan(capture.getTime());
+      const hour = next.getHours();
+      const inNight = hour >= NIGHT_WINDOW.startHour || hour < NIGHT_WINDOW.endHour;
+      const minutes = next.getTime() / 60_000;
+      const directionSlot =
+        (minutes - staggerOffsetMinutes(direction.id, 12)) % runIntervalMinutes(12) === 0;
+      expect(inNight || directionSlot).toBe(true);
+      // Un plan de nuit n'annonce jamais de départ en journée.
+      for (const p of night) {
+        const h = nextBackupAt([p], capture)!.getHours();
+        expect(h >= NIGHT_WINDOW.startHour || h < NIGHT_WINDOW.endHour).toBe(true);
+      }
+    }
   });
   it('formats the remaining time', () => {
     expect(remainingLabel(new Date('2026-11-25T06:42:00Z'), now)).toBe('20 h 42');

@@ -19,6 +19,17 @@ import {
 import { SimulatedOidcProvider } from './oidc-simulated.js';
 import type { Role } from './sqlite/sqlite-account-store.js';
 import type { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
+import {
+  FILES_DONE,
+  FILES_PASS,
+  MAIL_NIGHTS,
+  MAIL_PASS,
+  demoNights,
+  directionRuns,
+  mailBackupAt,
+  secondPass,
+  type NightClock,
+} from './demo-nights.js';
 import { deriveTotpKey } from './totp.js';
 
 /**
@@ -120,10 +131,16 @@ export function assertNoRealStorage(env: Record<string, string | undefined>): vo
 }
 
 const HOUR = 3_600_000;
-/** Âge de la dernière sauvegarde OneDrive fictive : la réussite du plan des fichiers a la même heure. */
-const ONEDRIVE_SNAPSHOT_AGE_HOURS = 4;
-/** Âge de la dernière sauvegarde SharePoint fictive : le début de l'exécution du plan des fichiers. */
-const SHAREPOINT_SNAPSHOT_AGE_HOURS = 5;
+/**
+ * Sauvegardes OneDrive fictives de la boîte `i`, la plus récente d'abord : la fin du passage du plan
+ * des fichiers, nuit après nuit (issue #728). La dernière boîte n'a rien depuis trois nuits.
+ */
+function onedriveTimes(clock: NightClock, i: number): number[] {
+  const first = i === DEMO_MAILBOXES.length - 1 ? 3 : 0;
+  return [first, first + 1, first + 2].map((night) => clock(night, FILES_DONE));
+}
+/** Sauvegardes SharePoint fictives : le début du passage du plan des fichiers, les deux dernières nuits. */
+const siteTimes = (clock: NightClock) => [0, 1].map((night) => clock(night, FILES_PASS));
 /**
  * Taille du OneDrive de la boîte `i` et du site `i` : celle de leurs instantanés fictifs et de
  * l'exécution du plan des fichiers (Activités, Stockage).
@@ -266,25 +283,25 @@ const DEMO_SITE_FILES = [
   { library: 'Archives', parent: '/2023', name: 'rapport-annuel.pdf', sizeBytes: 1_900_000 },
 ] as const;
 
-function siteEntries(now: number, backupHoursAgo: number) {
+function siteEntries(now: number, backupAt: number) {
   return DEMO_SITE_FILES.map((f, i) => ({
     libraryName: f.library,
     fileName: f.name,
     parentPath: f.parent,
     sizeBytes: f.sizeBytes,
     lastModifiedAt: new Date(now - (40 + i * 20) * HOUR).toISOString(),
-    backupAt: new Date(now - backupHoursAgo * HOUR).toISOString(),
+    backupAt: new Date(backupAt).toISOString(),
     changeType: 'updated',
   }));
 }
 
-function driveEntries(now: number, backupHoursAgo: number) {
+function driveEntries(now: number, backupAt: number) {
   return DEMO_DRIVE.map((f) => ({
     fileName: f.name,
     parentPath: f.parent,
     sizeBytes: f.sizeBytes,
     lastModifiedAt: new Date(now - f.versionHours[0] * HOUR).toISOString(),
-    backupAt: new Date(now - backupHoursAgo * HOUR).toISOString(),
+    backupAt: new Date(backupAt).toISOString(),
     changeType: 'updated',
   }));
 }
@@ -299,11 +316,13 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
     const index = Number(/^snap-mail-(\d+)-/.exec(snapshotId)?.[1]) - 1;
     return Number.isInteger(index) && DEMO_MAILBOXES[index] ? index : undefined;
   };
-  // Le plus récent est daté de l'instant de démonstration, comme les exécutions des plans semés :
-  // la carte « Dernière sauvegarde » de l'accueil et la page Sources donnent la même heure.
+  const clock = demoNights(now);
+  // Les trois plus récents sont les réussites nocturnes de « Boîtes mail, quotidien » (issue
+  // #728) : la carte « Dernière sauvegarde » de l'accueil et la page Sources donnent la même heure.
   // Le quatrième, vieux de 120 jours, dépasse la durée de conservation du premier plan semé
   // (90 jours) : la simulation de conservation a quelque chose à montrer (issue #79).
-  const snapshotAges = [0, 24, 48, 120 * 24]; // heures
+  const snapshotTimes = [0, 1, 2].map((night) => mailBackupAt(clock, night));
+  snapshotTimes.push(now - 120 * 24 * HOUR);
   return {
     outlook: {
       listMailboxes: () =>
@@ -313,9 +332,9 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
         return Promise.resolve(
           i < 0
             ? []
-            : snapshotAges.map((age, k) => ({
+            : snapshotTimes.map((at, k) => ({
                 snapshotId: `snap-mail-${i + 1}-${k + 1}`,
-                createdAt: new Date(now - age * HOUR),
+                createdAt: new Date(at),
                 totalSizeBytes: (k === 3 ? 1_850_000_000 : 42_000_000) + i * 7_000_000,
               })),
         );
@@ -323,14 +342,14 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
       getSnapshotDetail: (snapshotId) => {
         const i = mailboxIndex(snapshotId);
         const k = Number(/-(\d+)$/.exec(snapshotId)?.[1]);
-        if (i === undefined || !(k >= 1 && k <= snapshotAges.length))
+        if (i === undefined || !(k >= 1 && k <= snapshotTimes.length))
           return Promise.resolve(undefined);
         const all = mailsOf(i, now);
         // Les plus anciens instantanés n'ont que les deux tiers des mails.
         const entries = k >= 3 ? all.slice(0, Math.floor(all.length * 0.66)) : all;
         return Promise.resolve({
           snapshotId,
-          createdAt: new Date(now - snapshotAges[k - 1]! * HOUR),
+          createdAt: new Date(snapshotTimes[k - 1]!),
           totalObjects: entries.length,
           entries: entries.map((m) => ({
             objectId: m.objectId,
@@ -364,30 +383,31 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
         const i = DEMO_MAILBOXES.findIndex((m) => m.id === ownerId);
         if (i < 0) return Promise.resolve([]);
         // La dernière boîte n'a pas été sauvegardée depuis trois jours.
-        const age = i === DEMO_MAILBOXES.length - 1 ? 75 : ONEDRIVE_SNAPSHOT_AGE_HOURS;
         return Promise.resolve(
-          [age, age + 30].map((hours, k) => ({
-            snapshotId: `snap-od-${i + 1}-${k + 1}`,
-            createdAt: new Date(now - hours * HOUR),
-            totalFiles: 120 + i * 40 - k * 5,
-            totalSizeBytes: onedriveBytes(i),
-            // Le plus ancien instantané n'a pas encore le dossier 2025.
-            entries: driveEntries(now, hours).filter(
-              (e) => k === 0 || !e.parentPath.includes('2025'),
-            ),
-          })),
+          onedriveTimes(clock, i)
+            .slice(0, 2)
+            .map((at, k) => ({
+              snapshotId: `snap-od-${i + 1}-${k + 1}`,
+              createdAt: new Date(at),
+              totalFiles: 120 + i * 40 - k * 5,
+              totalSizeBytes: onedriveBytes(i),
+              // Le plus ancien instantané n'a pas encore le dossier 2025.
+              entries: driveEntries(now, at).filter(
+                (e) => k === 0 || !e.parentPath.includes('2025'),
+              ),
+            })),
         );
       },
       listFileVersions: (ownerId, fileRef) => {
         const i = DEMO_MAILBOXES.findIndex((m) => m.id === ownerId);
         const file = DEMO_DRIVE.find((f) => `${f.parent}/${f.name}` === fileRef);
         if (i < 0 || !file) return Promise.resolve([]);
-        const age = i === DEMO_MAILBOXES.length - 1 ? 75 : ONEDRIVE_SNAPSHOT_AGE_HOURS;
+        const times = onedriveTimes(clock, i);
         // Une version par instantané, plus une version antérieure propre à Microsoft 365.
         return Promise.resolve(
           file.versionHours.map((hours, k) => ({
             snapshotId: `snap-od-${i + 1}-${Math.min(k + 1, 2)}`,
-            backupAt: new Date(now - (age + k * 30) * HOUR).toISOString(),
+            backupAt: new Date(times[k]!).toISOString(),
             ...(k === 0 ? {} : { versionId: `v${k + 1}` }),
             sizeBytes: file.sizeBytes - k * 3_000,
             lastModifiedAt: new Date(now - hours * HOUR).toISOString(),
@@ -402,17 +422,15 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
         const site = DEMO_SITES[i];
         if (!site) return Promise.resolve([]);
         return Promise.resolve(
-          [SHAREPOINT_SNAPSHOT_AGE_HOURS, 29].map((age, k) => ({
+          siteTimes(clock).map((at, k) => ({
             siteUrl: site.url,
             siteDisplayName: site.name,
             snapshotId: `snap-sp-${i + 1}-${k + 1}`,
-            createdAt: new Date(now - age * HOUR),
+            createdAt: new Date(at),
             totalFiles: 300 + i * 90 - k * 10,
             totalSizeBytes: siteBytes(i),
             // Le plus ancien instantané n'a pas encore la bibliothèque Archives.
-            entries: siteEntries(now, k === 0 ? 5 : 29).filter(
-              (e) => k === 0 || e.libraryName !== 'Archives',
-            ),
+            entries: siteEntries(now, at).filter((e) => k === 0 || e.libraryName !== 'Archives'),
           })),
         );
       },
@@ -641,13 +659,12 @@ export function createDemoSiteRestorer(delayMs: number = DEMO_RESTORE_MS): SiteR
 }
 
 /**
- * Deux plans fictifs avec une exécution déjà inscrite dans le créneau courant (le planificateur
- * ne la relance donc pas) : l'un conforme, l'autre en échec, pour peupler le tableau de bord.
+ * Trois plans de nuit fictifs et leurs exécutions des nuits passées (issue #728) : l'un conforme,
+ * l'un en échec, le plan des fichiers en retard, pour peupler le tableau de bord.
  */
 function seedDemoPlans(plans: SqlitePlanStore, now: number): void {
   const base = { rtoHours: null, gdprJustification: 'Démonstration : données fictives.' } as const;
   const dataTypes: DataType[] = ['mail'];
-  const at = new Date(now).toISOString();
   const [first, second] = DEMO_MAILBOXES;
   const compliant = plans.create({
     ...base,
@@ -669,34 +686,30 @@ function seedDemoPlans(plans: SqlitePlanStore, now: number): void {
     // Le stockage de démonstration ne verrouille rien : l'accueil l'avertit (#652).
     requireLock: true,
   });
-  // Historique des nuits précédentes (page « Activités ») : réussites avec volume, un échec et une
-  // interruption. Antérieures au créneau courant, elles ne changent ni l'état des plans ni l'accueil.
-  const past = (
+  // Historique des nuits (page « Activités ») : réussites avec volume, des échecs et une
+  // interruption, toutes dans la fenêtre de nuit et l'une après l'autre (voir `demo-nights.ts`).
+  const clock = demoNights(now);
+  const record = (
     planId: string,
     itemId: string,
-    days: number,
-    minutes: number,
-    end: { error?: string; itemsSaved?: number; sourceBytes?: number },
+    start: number,
+    end: number,
+    result: { error?: string; itemsSaved?: number; sourceBytes?: number },
   ) => {
-    const start = now - days * 24 * HOUR;
     const id = plans.startRun(planId, itemId, new Date(start).toISOString());
     if (id === undefined) return;
-    const finished = new Date(start + minutes * 60_000).toISOString();
-    if (end.error) plans.finishRun(id, 'failed', finished, end.error);
-    else plans.finishRun(id, 'success', finished, undefined, end);
+    const finished = new Date(end).toISOString();
+    if (result.error) plans.finishRun(id, 'failed', finished, result.error);
+    else plans.finishRun(id, 'success', finished, undefined, result);
   };
-  past(compliant.id, first!.id, 4, 14, { itemsSaved: 1284, sourceBytes: 3_435_973_837 });
-  past(compliant.id, first!.id, 3, 9, { error: 'interrupted' });
-  past(compliant.id, first!.id, 2, 16, { itemsSaved: 412, sourceBytes: 3_445_973_837 });
-  past(compliant.id, first!.id, 1, 3, { itemsSaved: 37, sourceBytes: 3_447_000_000 });
-  past(failing.id, second!.id, 2, 65, { itemsSaved: 7712, sourceBytes: 4_144_643_031 });
-  past(failing.id, second!.id, 1, 3, { error: 'backup_errors' });
-  const ok = plans.startRun(compliant.id, first!.id, at);
-  if (ok !== undefined) {
-    plans.finishRun(ok, 'success', at, undefined, { itemsSaved: 52, sourceBytes: 3_448_000_000 });
+  for (const { night, second: retry, minutes, ...result } of MAIL_NIGHTS) {
+    const pass = clock(night, MAIL_PASS);
+    const start = retry ? secondPass(pass) : pass;
+    record(compliant.id, first!.id, start, start + minutes * 60_000, result);
   }
-  const ko = plans.startRun(failing.id, second!.id, at);
-  if (ko !== undefined) plans.finishRun(ko, 'failed', at, 'backup_errors');
+  for (const { start, end, ...result } of directionRuns(failing, clock, now)) {
+    record(failing.id, second!.id, start, end, result);
+  }
   // Le plan des fichiers a produit les sauvegardes OneDrive et SharePoint du faux SDK : une seule
   // exécution sur toutes ses sources (#598), lancée à l'heure des sites SharePoint et terminée à
   // celle des comptes OneDrive (la plus récente), pour que la page Sources, les plans et
@@ -712,8 +725,8 @@ function seedDemoPlans(plans: SqlitePlanStore, now: number): void {
     retentionDays: 1095,
     gdprJustification: 'Besoin métier : archives de projets',
   });
-  const started = new Date(now - SHAREPOINT_SNAPSHOT_AGE_HOURS * HOUR).toISOString();
-  const done = new Date(now - ONEDRIVE_SNAPSHOT_AGE_HOURS * HOUR).toISOString();
+  const started = new Date(clock(0, FILES_PASS)).toISOString();
+  const done = new Date(clock(0, FILES_DONE)).toISOString();
   // Mêmes sources que le planificateur (`listPlanItems`), 5 × 30 + 3 × 56 = 318 éléments. Les
   // sites d'abord : la dernière ligne inscrite, qui date le plan, finit avec OneDrive.
   // Taille source : celle des instantanés, que le Stockage reprend (#724).
