@@ -177,6 +177,24 @@ describe('storageBreakdown', () => {
       { planId: null, name: null, bytes: 30, change30: 10 },
     ]);
   });
+
+  it('ne donne aucune variation sur 30 jours tant que les mesures n’y remontent pas (#724)', () => {
+    const measure = (day: string, a: number): StorageMeasure => ({
+      day,
+      totalBytes: a + 5,
+      byService: { mail: a, onedrive: 0, sharepoint: 0, other: 5 },
+      byPlan: { a },
+    });
+    const rows = storageBreakdown(
+      [measure('2026-11-26', 60), measure(TODAY, 100)],
+      [{ id: 'a', name: 'Plan A' }],
+    );
+    expect(rows.services[0]).toEqual({ service: 'mail', bytes: 100, change30: null });
+    expect(rows.plans).toEqual([
+      { planId: 'a', name: 'Plan A', bytes: 100, change30: null },
+      { planId: null, name: null, bytes: 5, change30: null },
+    ]);
+  });
 });
 
 describe('textes', () => {

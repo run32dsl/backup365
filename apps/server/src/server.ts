@@ -423,9 +423,8 @@ export function createServer(
     app.addHook('onReady', async () => {
       if (auth) await seedDemo(auth, openedAudit.audit, demoNow, openedPlans.store);
       if (openedReports.store) seedDemoReports(openedReports.store, demoNow);
-      // Après les plans : les mesures fictives se répartissent entre eux.
-      const demoPlans = openedPlans.store?.list() ?? [];
-      if (storageStore) seedDemoStorage(storageStore, demoPlans, demoNow);
+      // Après les plans : les mesures fictives découlent de leurs exécutions (#724).
+      if (storageStore) seedDemoStorage(storageStore, openedPlans.store, demoNow);
       if (openedWebhook.store) seedDemoWebhook(openedWebhook.store, demoNow);
       if (openedApiTokens.store) seedDemoApiTokens(openedApiTokens.store, demoNow);
     });

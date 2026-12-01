@@ -124,6 +124,12 @@ const HOUR = 3_600_000;
 const ONEDRIVE_SNAPSHOT_AGE_HOURS = 4;
 /** Âge de la dernière sauvegarde SharePoint fictive : le début de l'exécution du plan des fichiers. */
 const SHAREPOINT_SNAPSHOT_AGE_HOURS = 5;
+/**
+ * Taille du OneDrive de la boîte `i` et du site `i` : celle de leurs instantanés fictifs et de
+ * l'exécution du plan des fichiers (Activités, Stockage).
+ */
+const onedriveBytes = (i: number) => 640_000_000 + i * 90_000_000;
+const siteBytes = (i: number) => 1_200_000_000 + i * 150_000_000;
 
 interface DemoMailbox {
   id: string;
@@ -364,7 +370,7 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
             snapshotId: `snap-od-${i + 1}-${k + 1}`,
             createdAt: new Date(now - hours * HOUR),
             totalFiles: 120 + i * 40 - k * 5,
-            totalSizeBytes: 640_000_000 + i * 90_000_000,
+            totalSizeBytes: onedriveBytes(i),
             // Le plus ancien instantané n'a pas encore le dossier 2025.
             entries: driveEntries(now, hours).filter(
               (e) => k === 0 || !e.parentPath.includes('2025'),
@@ -402,7 +408,7 @@ export function createDemoHandle(now: number = Date.now()): AtlasHandle {
             snapshotId: `snap-sp-${i + 1}-${k + 1}`,
             createdAt: new Date(now - age * HOUR),
             totalFiles: 300 + i * 90 - k * 10,
-            totalSizeBytes: 1_200_000_000 + i * 150_000_000,
+            totalSizeBytes: siteBytes(i),
             // Le plus ancien instantané n'a pas encore la bibliothèque Archives.
             entries: siteEntries(now, k === 0 ? 5 : 29).filter(
               (e) => k === 0 || e.libraryName !== 'Archives',
@@ -710,15 +716,27 @@ function seedDemoPlans(plans: SqlitePlanStore, now: number): void {
   const done = new Date(now - ONEDRIVE_SNAPSHOT_AGE_HOURS * HOUR).toISOString();
   // Mêmes sources que le planificateur (`listPlanItems`), 5 × 30 + 3 × 56 = 318 éléments. Les
   // sites d'abord : la dernière ligne inscrite, qui date le plan, finit avec OneDrive.
+  // Taille source : celle des instantanés, que le Stockage reprend (#724).
   const sources = [
-    ...DEMO_SITES.map((s) => ({ id: s.id, finished: started, itemsSaved: 56 })),
-    ...DEMO_MAILBOXES.map((m) => ({ id: m.id, finished: done, itemsSaved: 30 })),
+    ...DEMO_SITES.map((s, i) => ({
+      id: s.id,
+      finished: started,
+      itemsSaved: 56,
+      sourceBytes: siteBytes(i),
+    })),
+    ...DEMO_MAILBOXES.map((m, i) => ({
+      id: m.id,
+      finished: done,
+      itemsSaved: 30,
+      sourceBytes: onedriveBytes(i),
+    })),
   ];
   for (const source of sources) {
     const run = plans.startRun(files.id, source.id, started);
     if (run === undefined) continue;
     plans.finishRun(run, 'success', source.finished, undefined, {
       itemsSaved: source.itemsSaved,
+      sourceBytes: source.sourceBytes,
     });
   }
 }

@@ -1,99 +1,87 @@
 import {
-  MEASURE_RETENTION_DAYS,
   dayNumber,
   dayOfNumber,
   utcDay,
+  type StorageMeasure,
   type StorageService,
 } from '@backup365/core';
+import { DEMO_SITES } from './demo.js';
+import type { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import type { SqliteStorageStore } from './sqlite/sqlite-storage-store.js';
 
-const GO = 1e9;
+/** Capacité de la démo : 25 Go, seuil 80 %, pour les 15,7 Go que ses exécutions ont copiés. */
+const DEMO_CAPACITY_BYTES = 25e9;
 
-/** Volumes du jour et croissance sur les 30 derniers jours, en Go (maquette de #659). */
-const SERVICES: Record<StorageService, { end: number; per30: number }> = {
-  mail: { end: 1100, per30: 60 },
-  onedrive: { end: 940, per30: 90 },
-  sharepoint: { end: 540, per30: 25 },
-  other: { end: 40, per30: 5 },
-};
+/** Exécutions relues par plan : bien plus que la démo n'en compte. */
+const RUNS_PER_PLAN = 1000;
 
-/**
- * Les plans de la démo, par nom : ceux de demo.ts et « Messagerie Direction », que le serveur des
- * captures crée après les mesures (e2e/demo-server.mjs). Les trois plans de messagerie font la
- * « Messagerie » ; le reste est « Autres données ».
- */
-const PLANS: Record<string, { end: number; per30: number }> = {
-  'Boîtes mail, quotidien': { end: 450, per30: 25 },
-  'Boîte direction, quotidien': { end: 400, per30: 20 },
-  'Messagerie Direction': { end: 250, per30: 15 },
-  'OneDrive et SharePoint Services': { end: 1480, per30: 115 },
-};
+const SITE_IDS = new Set<string>(DEMO_SITES.map((s) => s.id));
 
-/**
- * Avant les 30 derniers jours, la croissance est plus lente (4,65 Go/jour au lieu de 6) : la
- * tendance sur 90 jours donne alors 5 Go/jour, comme la maquette.
- */
-const EARLIER_RATIO = 4.65 / 6;
-
-/** Valeur en octets `ago` jours avant aujourd'hui. */
-function valueAt(end: number, per30: number, ago: number): number {
-  const rate = per30 / 30;
-  const recent = Math.min(ago, 30);
-  const earlier = Math.max(0, ago - 30);
-  return Math.round((end - rate * recent - rate * EARLIER_RATIO * earlier) * GO);
+/** Service d'une source d'un plan : un site va à SharePoint, une boîte au premier type du plan. */
+function serviceOf(dataTypes: readonly string[], itemId: string): StorageService {
+  if (dataTypes.includes('sharepoint') && SITE_IDS.has(itemId)) return 'sharepoint';
+  if (dataTypes.includes('onedrive')) return 'onedrive';
+  return dataTypes.includes('mail') ? 'mail' : 'other';
 }
 
 /**
- * Démo : 91 jours de mesures fictives (2,62 To aujourd'hui, +6 Go/jour) et une capacité de 4 To,
- * seuil 80 %. Rien n'est réécrit si des mesures existent déjà.
+ * Démo (#724) : une mesure par jour, du jour de la première exécution réussie de la démo à
+ * aujourd'hui, tirée des exécutions comme le fait la mesure réelle (`measureOf`). Une source
+ * occupe la taille de sa première copie, plus chaque hausse de sa taille source ensuite : ce qui
+ * a été supprimé de la source reste dans les sauvegardes. Un plan sans exécution mesurée (créé
+ * après) n'a pas de volume : « non mesuré ». Capacité 25 Go, seuil 80 %. Rien n'est réécrit si
+ * des mesures existent déjà.
  */
 export function seedDemoStorage(
   store: SqliteStorageStore,
-  plans: readonly { id: string; name: string }[],
+  plans: SqlitePlanStore | undefined,
   now: number,
 ): void {
-  if (store.latestDay() !== null) return;
+  if (store.latestDay() !== null || !plans) return;
+  // Octets ajoutés par chaque exécution réussie : jour, plan et service.
+  const added: { day: number; planId: string; service: StorageService; bytes: number }[] = [];
+  for (const plan of plans.list()) {
+    const runs = plans
+      .listRuns(plan.id, RUNS_PER_PLAN)
+      .filter((r) => r.status === 'success' && r.finishedAt !== null && r.sourceBytes !== null)
+      .sort((a, b) => a.finishedAt!.localeCompare(b.finishedAt!));
+    const previous = new Map<string, number>();
+    for (const run of runs) {
+      const before = previous.get(run.itemId) ?? 0;
+      previous.set(run.itemId, Math.max(before, run.sourceBytes!));
+      added.push({
+        day: dayNumber(utcDay(new Date(run.finishedAt!))),
+        planId: plan.id,
+        service: serviceOf(plan.dataTypes, run.itemId),
+        bytes: Math.max(0, run.sourceBytes! - before),
+      });
+    }
+  }
+  // Rien de copié : ni mesure, ni réglage (ceux de l'administrateur restent).
+  if (added.length === 0) return;
   const today = dayNumber(utcDay(new Date(now)));
-  for (let ago = MEASURE_RETENTION_DAYS - 1; ago >= 0; ago--) {
-    const byService = Object.fromEntries(
-      Object.entries(SERVICES).map(([s, v]) => [s, valueAt(v.end, v.per30, ago)]),
-    ) as Record<StorageService, number>;
+  const first = Math.min(...added.map((a) => a.day));
+  const measure: StorageMeasure = {
+    day: '',
+    totalBytes: 0,
+    byService: { mail: 0, onedrive: 0, sharepoint: 0, other: 0 },
+    byPlan: {},
+  };
+  for (let day = first; day <= today; day++) {
+    for (const a of added.filter((x) => x.day === day)) {
+      measure.totalBytes += a.bytes;
+      measure.byService[a.service] += a.bytes;
+      measure.byPlan[a.planId] = (measure.byPlan[a.planId] ?? 0) + a.bytes;
+    }
     store.saveMeasure({
-      day: dayOfNumber(today - ago),
-      totalBytes: Object.values(byService).reduce((a, b) => a + b, 0),
-      byService,
-      byPlan: {},
+      ...measure,
+      day: dayOfNumber(day),
+      byService: { ...measure.byService },
+      byPlan: { ...measure.byPlan },
     });
   }
-  placeDemoPlans(store, plans);
-  store.saveSettings({ capacityBytes: 4e12, thresholdPct: 80 }, new Date(now).toISOString());
-}
-
-/**
- * Démo : donne leur volume fictif, sur toutes les mesures, aux plans de la démo qui n'en ont pas
- * encore (un plan créé après les mesures). Un nom déjà mesuré n'est pas compté deux fois.
- */
-export function placeDemoPlans(
-  store: SqliteStorageStore,
-  plans: readonly { id: string; name: string }[],
-): void {
-  const measures = store.measures();
-  const last = measures.at(-1);
-  if (!last) return;
-  const measured = new Set(plans.filter((p) => last.byPlan[p.id] !== undefined).map((p) => p.name));
-  const missing = plans.filter((p) => {
-    if (!PLANS[p.name] || measured.has(p.name)) return false;
-    measured.add(p.name);
-    return true;
-  });
-  if (missing.length === 0) return;
-  const lastDay = dayNumber(last.day);
-  for (const m of measures) {
-    const ago = lastDay - dayNumber(m.day);
-    for (const p of missing) {
-      const v = PLANS[p.name]!;
-      m.byPlan[p.id] = valueAt(v.end, v.per30, ago);
-    }
-    store.saveMeasure(m);
-  }
+  store.saveSettings(
+    { capacityBytes: DEMO_CAPACITY_BYTES, thresholdPct: 80 },
+    new Date(now).toISOString(),
+  );
 }

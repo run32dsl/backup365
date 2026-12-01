@@ -181,7 +181,10 @@ export function storageForecast(
 /** Une ligne des tableaux « Par service » et « Par plan » : volume et variation sur 30 jours. */
 export interface StorageRow {
   bytes: number;
-  /** Variation depuis la plus ancienne mesure des 30 derniers jours ; `null` si absent alors. */
+  /**
+   * Variation depuis la plus ancienne mesure des 30 derniers jours ; `null` si absent alors, ou
+   * tant que les mesures ne remontent pas à 30 jours.
+   */
   change30: number | null;
 }
 
@@ -194,7 +197,8 @@ export interface PlanStorageRow extends Omit<StorageRow, 'bytes'> {
  * Volumes par service et par plan d'après la dernière mesure, les plans dans l'ordre de `plans`.
  * Un plan absent de la dernière mesure (créé depuis) garde sa ligne, au volume inconnu (`null`),
  * et ne compte pas dans « Autres données ». Les plans inconnus (supprimés) rejoignent « Autres
- * données » (`planId: null`), qui reçoit aussi ce qu'aucun plan ne couvre.
+ * données » (`planId: null`), qui reçoit aussi ce qu'aucun plan ne couvre. Tant que les mesures
+ * ne remontent pas à 30 jours, aucune variation sur 30 jours (`null`, « — »).
  */
 export function storageBreakdown(
   measures: readonly StorageMeasure[],
@@ -207,8 +211,11 @@ export function storageBreakdown(
   const first = recent[0];
   const last = recent.at(-1);
   if (!first || !last) return { services: [], plans: [] };
+  // Mesures trop récentes : la variation ne dirait que la croissance depuis la première (#724).
+  const earliest = Math.min(...measures.map((m) => dayNumber(m.day)));
+  const full = earliest <= dayNumber(last.day) - FORECAST_WINDOW_DAYS;
   const change = (now: number, before: number | undefined) =>
-    before === undefined ? null : now - before;
+    !full || before === undefined ? null : now - before;
   const services = STORAGE_SERVICES.map((service) => ({
     service,
     bytes: last.byService[service] ?? 0,
@@ -229,7 +236,12 @@ export function storageBreakdown(
           change30: bytes === undefined ? null : change(bytes, first.byPlan[p.id]),
         };
       }),
-      { planId: null, name: null, bytes: others(last), change30: others(last) - others(first) },
+      {
+        planId: null,
+        name: null,
+        bytes: others(last),
+        change30: change(others(last), others(first)),
+      },
     ],
   };
 }

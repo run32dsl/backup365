@@ -11,7 +11,6 @@ import {
 } from '@backup365/core';
 import type { FastifyInstance } from 'fastify';
 import { auditEvent, recordDenied } from './audit-events.js';
-import { placeDemoPlans } from './storage-demo.js';
 import type { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import type { SqliteStorageStore } from './sqlite/sqlite-storage-store.js';
 
@@ -37,7 +36,6 @@ export function registerStorageRoutes(
   store: SqliteStorageStore | undefined,
   plans: SqlitePlanStore | undefined,
   audit: AuditLog | undefined,
-  demo = false,
 ) {
   // Page « Stockage » : administrateurs seulement.
   app.get('/api/storage', async (req, reply) => {
@@ -48,8 +46,6 @@ export function registerStorageRoutes(
     }
     if (!store) return reply.code(503).send({ error: 'storage_unavailable' });
     const named = plans?.list().map((p) => ({ id: p.id, name: p.name })) ?? [];
-    // Démo : un plan créé après les mesures fictives reçoit son volume (#700).
-    if (demo) placeDemoPlans(store, named);
     const measures = store.measures().slice(-MEASURE_RETENTION_DAYS);
     return {
       settings: store.settings(),

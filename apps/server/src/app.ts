@@ -238,7 +238,7 @@ export function buildApp({
     });
     registerConfigurationRoutes(scope, { backupConfigured, workloads: status.workloads });
     registerReportRoutes(scope, reports, audit);
-    registerStorageRoutes(scope, storageStore, plans, audit, demo);
+    registerStorageRoutes(scope, storageStore, plans, audit);
     registerWebhookRoutes(scope, webhook, audit);
     registerApiTokenRoutes(scope, apiTokens, audit);
     done();
