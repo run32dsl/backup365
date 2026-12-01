@@ -2341,7 +2341,7 @@ export const SCREENS = [
       await page.getByRole('dialog', { name: 'Supprimer cet exemple ?' }).waitFor();
     },
   },
-  // Stockage (#659), en dernier : « seuil dépassé » enregistre une capacité de 3,2 To, que les
+  // Stockage (#659), en dernier : « seuil dépassé » enregistre une capacité de 19,2 Go, que les
   // écrans suivants (accueil) montrent.
   {
     name: 'stockage',
@@ -2379,7 +2379,7 @@ export const SCREENS = [
     prepare: async (page) => {
       await page.getByRole('button', { name: 'Modifier la capacité' }).click();
       const dialog = page.getByRole('dialog', { name: 'Capacité de stockage' });
-      await dialog.getByLabel('Espace réservé aux sauvegardes').fill('3,2');
+      await dialog.getByLabel('Espace réservé aux sauvegardes').fill('19,2');
       await dialog.getByRole('button', { name: 'Enregistrer' }).click();
       await page.getByText('Capacité enregistrée.').waitFor();
       await page.getByText('Stockage à 82 %').waitFor();

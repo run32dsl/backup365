@@ -9,7 +9,6 @@ import { SqliteAuditLog } from './sqlite/sqlite-audit-log.js';
 import type { Role } from './sqlite/sqlite-account-store.js';
 import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import { SqliteStorageStore } from './sqlite/sqlite-storage-store.js';
-import { seedDemoStorage } from './storage-demo.js';
 import { StorageMeter, measureOf, type StorageUsageResult } from './storage-meter.js';
 import { currentForecast } from './storage-routes.js';
 import { sessionFor, testAuth, withHeaders } from './test-support.js';
@@ -26,6 +25,39 @@ const totals = (bytes: number) => ({
 });
 
 const plain = (s: string): string => s.replace(/\u00a0/g, ' ');
+
+/**
+ * 91 jours de mesures (maquette de #659) : 2,62 To aujourd'hui, +6 Go/jour sur 30 jours, 5 sur
+ * 90 ; chaque plan de `plans` occupe 450 Go. Capacité 4 To, seuil 80 %.
+ */
+function seedMeasures(
+  store: SqliteStorageStore,
+  plans: readonly { id: string }[],
+  now: number,
+): void {
+  const services = { mail: [1100, 60], onedrive: [940, 90], sharepoint: [540, 25], other: [40, 5] };
+  // Avant les 30 derniers jours, 4,65 Go/jour au lieu de 6 : 5 Go/jour sur 90 jours.
+  const valueAt = ([end, per30]: number[], ago: number) =>
+    Math.round(
+      (end! - (per30! / 30) * (Math.min(ago, 30) + (4.65 / 6) * Math.max(0, ago - 30))) * GO,
+    );
+  const today = dayNumber(utcDay(new Date(now)));
+  for (let ago = 90; ago >= 0; ago--) {
+    const byService = {
+      mail: valueAt(services.mail, ago),
+      onedrive: valueAt(services.onedrive, ago),
+      sharepoint: valueAt(services.sharepoint, ago),
+      other: valueAt(services.other, ago),
+    };
+    store.saveMeasure({
+      day: dayOfNumber(today - ago),
+      totalBytes: Object.values(byService).reduce((a, b) => a + b, 0),
+      byService,
+      byPlan: Object.fromEntries(plans.map((p) => [p.id, 450 * GO])),
+    });
+  }
+  store.saveSettings({ capacityBytes: 4e12, thresholdPct: 80 }, new Date(now).toISOString());
+}
 
 describe('measureOf', () => {
   it('additionne les octets par service et par plan, une source comptant pour le premier plan', () => {
@@ -156,7 +188,7 @@ function setup(role: Role = 'admin') {
 }
 
 describe('/api/storage', () => {
-  it('donne occupation, prévision et détail aux administrateurs (démo : 2,62 To, +6 Go/jour)', async () => {
+  it('donne occupation, prévision et détail aux administrateurs (2,62 To, +6 Go/jour)', async () => {
     const { app, plans, storageStore } = setup();
     const plan = plans.create({
       name: 'Boîtes mail, quotidien',
@@ -168,7 +200,7 @@ describe('/api/storage', () => {
       retentionDays: 30,
       gdprJustification: 'Démonstration.',
     });
-    seedDemoStorage(storageStore, [plan], Date.now());
+    seedMeasures(storageStore, [plan], Date.now());
     const res = await app.inject({ method: 'GET', url: '/api/storage' });
     expect(res.statusCode).toBe(200);
     const body = res.json<{
@@ -188,7 +220,7 @@ describe('/api/storage', () => {
 
   it("refuse la page à un opérateur et ne lui donne de l'alerte que le niveau", async () => {
     const { app, storageStore } = setup('operator');
-    seedDemoStorage(storageStore, [], Date.now());
+    seedMeasures(storageStore, [], Date.now());
     storageStore.saveSettings({ capacityBytes: 3.2e12, thresholdPct: 80 }, 'x');
     expect((await app.inject({ method: 'GET', url: '/api/storage' })).statusCode).toBe(403);
     const alert = await app.inject({ method: 'GET', url: '/api/storage/alert' });
@@ -197,7 +229,7 @@ describe('/api/storage', () => {
 
   it("donne l'alerte chiffrée à un administrateur, au seuil", async () => {
     const { app, storageStore } = setup();
-    seedDemoStorage(storageStore, [], Date.now());
+    seedMeasures(storageStore, [], Date.now());
     expect((await app.inject({ method: 'GET', url: '/api/storage/alert' })).json()).toEqual({
       level: null,
     });
@@ -266,7 +298,7 @@ describe('rapport par mail', () => {
   it('ajoute la ligne « Stockage », avec ⚠ au seuil', () => {
     const store = SqliteStorageStore.open(':memory:');
     const now = new Date();
-    seedDemoStorage(store, [], now.getTime());
+    seedMeasures(store, [], now.getTime());
     store.saveSettings({ capacityBytes: 3.2e12, thresholdPct: 80 }, 'x');
     const forecast = currentForecast(store, now);
     const summary = summarize([], () => [], now, 'weekly');
@@ -280,11 +312,11 @@ describe('rapport par mail', () => {
   });
 });
 
-/** Webhook de supervision branché sur un stockage de démonstration (2,62 To mesurés). */
+/** Webhook de supervision branché sur 91 jours de mesures (2,62 To). */
 function webhookSetup() {
   const store = SqliteStorageStore.open(':memory:');
   const now = new Date();
-  seedDemoStorage(store, [], now.getTime());
+  seedMeasures(store, [], now.getTime());
   const hooks = SqliteWebhookStore.open(':memory:');
   const bodies: WebhookPayload[] = [];
   const sender = new WebhookSender({
