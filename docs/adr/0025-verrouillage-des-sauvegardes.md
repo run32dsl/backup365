@@ -30,6 +30,9 @@ Object Lock, mais sans rétention par défaut depuis 6.1.0 : dans ce cas, rien n
   inaltérables » (docs/installation.md) ». Pas de lien cliquable : les sources de la console
   n'écrivent aucune adresse distante (`delivery.test.ts`, règle de la CSP), et la console ne sert
   pas sa documentation. Servir `docs/` depuis la console permettrait un vrai lien, plus tard.
+  Depuis #663, le renvoi n'apparaît que dans l'avertissement (sauvegardes non verrouillées), sans
+  le chemin du fichier : « Prévenez l'exploitant du serveur : la marche à suivre est dans son
+  guide d'installation, section « Sauvegardes inaltérables ». ».
 
 ## Conséquences
 
