@@ -155,6 +155,10 @@ export function renderDossierHtml(d: Dossier): string {
     d.plans.length === 0
       ? '<p>Aucun plan de protection n’est configuré.</p>'
       : `<p>Les plans de protection sont décrits tels qu’ils sont au moment de la génération.</p>\n${d.plans.map(planBlock).join('\n')}`;
+  const traceLine =
+    d.trace === null
+      ? ''
+      : `\n<p class="meta">Cette génération est inscrite au journal d’audit (entrée n° ${d.trace}).</p>`;
   const title = `Dossier de conformité RGPD${d.demo ? ' · démonstration' : ''}`;
   return `<!doctype html>
 <html lang="fr"><head><meta charset="utf-8">
@@ -164,7 +168,7 @@ export function renderDossierHtml(d: Dossier): string {
 <title>${escapeHtml(title)}</title><style>${STYLE}</style></head>
 <body><header><h1>${escapeHtml(title)}</h1>
 <p class="meta">Période : ${dayFr(d.period.from)} – ${dayFr(d.period.to)} (UTC) · Généré le ${escapeHtml(dateTimeFr(d.generatedAt))} UTC</p>
-<p class="meta">Par : ${escapeHtml(d.actor)} · Motif : ${escapeHtml(d.reason)}</p>
+<p class="meta">Par : ${escapeHtml(d.actor)} · Motif : ${escapeHtml(d.reason)}</p>${traceLine}
 <p class="meta">Aucun contenu de mail ni de fichier n’est inclus.</p></header>
 <main>
 <h2>1. Synthèse</h2><p>${summary}</p>

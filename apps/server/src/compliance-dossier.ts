@@ -267,5 +267,7 @@ export interface Dossier {
   demo: boolean;
   plans: PlanSheet[];
   accesses: AccessRow[];
+  /** Numéro de la trace `item.export` / `compliance` de cette génération, si retrouvée. */
+  trace: number | null;
   integrity: Integrity;
 }

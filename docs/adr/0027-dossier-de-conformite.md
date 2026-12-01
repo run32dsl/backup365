@@ -16,7 +16,10 @@ temps et pourquoi, et qui a consulté, exporté ou restauré des données. Le jo
   mêmes règles que l'export EML (3 à 120 caractères, sans caractère de contrôle).
 - **Une trace, avant toute génération** : `item.export`, ressource `compliance`, cible
   `from=…;to=…`, motif saisi. Si elle échoue, la réponse est une erreur et aucun fichier n'est
-  produit. Le récapitulatif (comptes seulement) n'est pas tracé.
+  produit. Le récapitulatif (comptes seulement) n'est pas tracé. Les accès sont lus avant cette
+  trace (#684) : le dossier liste exactement ceux du récapitulatif, jamais lui-même ; un dossier
+  généré auparavant y figure comme un export. Son en-tête donne le numéro de sa trace, que le
+  contrôle d'intégrité couvre.
 - Le serveur rend trois fichiers dans la réponse JSON ; la console les propose au téléchargement
   (adresses `blob:` du navigateur) et **ne les conserve pas** :
   - `dossier-conformite-AAAA-MM-JJ.html` : document autonome, sans script ni ressource externe,
