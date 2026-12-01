@@ -143,6 +143,24 @@ describe('GET /api/status', () => {
       expect(Date.parse(late?.lastRun?.finishedAt ?? '')).toBe(Date.parse(latest ?? ''));
     });
 
+    it('dates a backup and the success of another plan by the start of the run (#706)', async () => {
+      // Point de restauration de la boîte A il y a 2 h ; « Tout » démarre il y a 2,1 h et finit
+      // il y a 1,9 h ; « Échoué » couvre la boîte A et a échoué il y a 1 h.
+      const plans = SqlitePlanStore.open(':memory:');
+      const all = plans.create(input('Tout', 'all')).id;
+      const run = plans.startRun(all, 'a', hoursAgo(2.1));
+      plans.finishRun(run!, 'success', hoursAgo(1.9));
+      finished(plans, plans.create(input('Échoué')).id, 'failed');
+      const a = (await get(plans)).rows.find((r) => r.sourceId === 'a' && r.workload === 'mail');
+      const start = Date.parse(hoursAgo(2.1));
+      expect(Date.parse(a?.lastBackupStartedAt ?? '')).toBeCloseTo(start, -4);
+      expect(Date.parse(a?.failure?.coveredBy?.at ?? '')).toBeCloseTo(start, -4);
+      expect(Date.parse(a?.lastSnapshotAt ?? '')).toBeCloseTo(Date.parse(hoursAgo(2)), -4);
+      // Hors administrateurs, aucune exécution n'est lue : la ligne reste celle du catalogue.
+      const operator = await get(plans, 'operator');
+      expect(operator.rows.every((r) => r.lastBackupStartedAt === undefined)).toBe(true);
+    });
+
     it.each(ROLES.filter((role) => role !== 'admin'))(
       'hides plan counts and names from the %s role (PO decision, pending PM)',
       async (role) => {

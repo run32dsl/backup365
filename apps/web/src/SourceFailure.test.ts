@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { StatusReport } from '@backup365/core';
+import { annotateFailures, type StatusReport } from '@backup365/core';
 import { failureBanner, type PlanItem } from './plans.js';
 import { failureNote, lateCause, sortRows } from './StatusView.js';
 
@@ -39,6 +39,30 @@ describe('source covered by a failed plan', () => {
       'Plan « Boîte direction, quotidien » : échec le 25/11/2026 07:36 UTC · dernière réussite par « Messagerie Direction » le 25/11/2026 07:36 UTC',
     );
     expect(failureNote(fine)).toBeUndefined();
+  });
+
+  it('dates the success of the other plan by the start of its run, not the restore point (#706)', () => {
+    // Point de restauration à 09:19, exécution de « Messagerie Direction » de 09:20 à 09:21.
+    const restorePoint = '2026-12-01T09:19:30.000Z';
+    const row: Row = { ...fine, lastSnapshotAt: restorePoint };
+    const plans = [
+      { id: 'p1', name: 'Boîte direction, quotidien', dataTypes: ['mail'] as const },
+      { id: 'p2', name: 'Messagerie Direction', dataTypes: ['mail'] as const },
+    ];
+    const runs = {
+      p1: [{ startedAt: restorePoint, finishedAt: restorePoint, status: 'failed' as const }],
+      p2: [
+        {
+          startedAt: '2026-12-01T09:20:10.000Z',
+          finishedAt: '2026-12-01T09:21:00.000Z',
+          status: 'success' as const,
+        },
+      ],
+    };
+    const [annotated] = annotateFailures([row], plans, (id) => (id === 'p1' ? runs.p1 : runs.p2));
+    expect(annotated && failureNote(annotated)).toBe(
+      'Plan « Boîte direction, quotidien » : échec le 01/12/2026 09:19 UTC · dernière réussite par « Messagerie Direction » le 01/12/2026 09:20 UTC',
+    );
   });
 
   it('sorts first and counts as a failure in the service', () => {

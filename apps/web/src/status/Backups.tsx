@@ -4,7 +4,15 @@ import { searchHref } from '../mail.js';
 import { dateTimeOf, dateTimeOrDash, ageLabel, workloadLabel } from '../format.js';
 import { Address, Button, DataTable, type Column } from '../ui/index.js';
 import { Counts } from './Counts.js';
-import { STATE_COMPLIANCE, StateBadge, cardLine, serviceOf, sortRows, type Row } from './model.js';
+import {
+  STATE_COMPLIANCE,
+  StateBadge,
+  backupAt,
+  cardLine,
+  serviceOf,
+  sortRows,
+  type Row,
+} from './model.js';
 import { unprotectedServices } from './Services.js';
 
 /** Ce qui est sauvegardé, avec les noms de la navigation : un site est un « Site SharePoint ». */
@@ -37,7 +45,7 @@ const COLUMNS: Column<Row>[] = [
   {
     header: 'Dernière sauvegarde (UTC)',
     className: 'card-hidden',
-    cell: (r) => dateTimeOrDash(r.lastSnapshotAt),
+    cell: (r) => dateTimeOrDash(backupAt(r)),
   },
   { header: 'Ancienneté', className: 'nowrap card-hidden', cell: (r) => ageLabel(r.ageHours) },
   {
@@ -58,7 +66,7 @@ const COLUMNS: Column<Row>[] = [
     header: 'Détail',
     className: 'card-only',
     cell: (r) => {
-      const at = dateTimeOf(r.lastSnapshotAt);
+      const at = dateTimeOf(backupAt(r));
       return cardLine([contentLabel(r), at === '' ? '' : `${at} UTC`, ageLabel(r.ageHours)]);
     },
   },

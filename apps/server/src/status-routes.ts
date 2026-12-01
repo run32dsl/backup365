@@ -1,4 +1,5 @@
 import {
+  annotateBackupStarts,
   annotateFailures,
   buildPlanComplianceReport,
   buildServiceSummaries,
@@ -45,14 +46,19 @@ function planCompliance(
   }
 }
 
-/** Lignes rattachées à l'échec du plan qui les couvre ; inchangées si la base des plans ne répond pas. */
+/**
+ * Lignes rattachées à l'échec du plan qui les couvre et datées par le début de l'exécution qui a
+ * produit leur dernière sauvegarde ; inchangées si la base des plans ne répond pas.
+ */
 function withFailures(
   store: SqlitePlanStore,
   rows: StatusRow[],
   log: { warn(obj: object, msg: string): void },
 ): StatusRow[] {
   try {
-    return annotateFailures(rows, store.list(), (id) => store.listRuns(id, COMPLIANCE_RUNS_LIMIT));
+    const plans = store.list();
+    const runsOf = (id: string) => store.listRuns(id, COMPLIANCE_RUNS_LIMIT);
+    return annotateFailures(annotateBackupStarts(rows, plans, runsOf), plans, runsOf);
   } catch (err) {
     log.warn({ code: (err as NodeJS.ErrnoException).code }, 'échecs des plans indisponibles');
     return rows;
