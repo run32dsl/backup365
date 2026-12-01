@@ -71,6 +71,8 @@ composant s'y ajoute avec ses tests de comportement.
   il reste un tableau, en-têtes visibles, nombres alignés à droite sur une ligne (`num nowrap`),
   nom qui passe à la ligne dans sa colonne. « Mesures quotidiennes » laisse ses en-têtes passer
   à la ligne pour tenir à 390 px, et garde chaque date sur une ligne. Une ligne de total (`row-total`) a son libellé en gras et un trait supérieur marqué.
+  Une exécution est datée par son début sur tous les écrans : « Dernière exécution (UTC) » des
+  Plans de protection et d'État des sources, titre du bandeau d'échec, Accueil, Activités.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et

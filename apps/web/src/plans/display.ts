@@ -261,15 +261,11 @@ export const lastRunLabel = (plan: PlanItem): string =>
 
 /**
  * Libellé d'une dernière exécution ; `noRestorePoint` : aucun point de restauration n'existe.
- * `byStart` : datée par son début, l'heure de l'Accueil et d'Activités (#702) ; sinon par sa fin.
+ * Datée par son début, comme sur tous les écrans (Accueil, Activités, État des sources, #704).
  */
-export function runLabel(
-  run: PlanItem['lastRun'] | undefined,
-  noRestorePoint: boolean,
-  byStart = false,
-): string {
+export function runLabel(run: PlanItem['lastRun'] | undefined, noRestorePoint: boolean): string {
   if (!run) return 'Pas encore sauvegardé';
-  const at = dateTimeOf(byStart ? run.startedAt : (run.finishedAt ?? run.startedAt));
+  const at = dateTimeOf(run.startedAt);
   if (run.status !== 'success') return `Échec, ${at}`;
   // Même constat que la pastille « En attente » : rien copié n'est pas une réussite.
   if (run.noSnapshotReason !== null || noRestorePoint) {
@@ -292,14 +288,17 @@ function coveredByOthers(planId: string, sources: SourcesReport | null | undefin
   return `Ces données restent couvertes par ${names} (dernière réussite ${dateTimeOf(latest)} UTC).`;
 }
 
-/** Contenu du bandeau d'un plan en échec : titre daté (UTC), cause, conséquence, conduite à tenir. */
+/**
+ * Contenu du bandeau d'un plan en échec : titre daté (UTC) par le début de l'exécution, comme
+ * Activités (#704) ; cause, conséquence, conduite à tenir.
+ */
 export function failureBanner(
   plan: PlanItem,
   admin: boolean,
   sources?: SourcesReport | null,
 ): { title: string; cause: string; consequence?: string; advice: string } {
   const run = plan.lastRun;
-  const at = run?.status === 'failed' ? dateTimeOf(run.finishedAt ?? run.startedAt) : '';
+  const at = run?.status === 'failed' ? dateTimeOf(run.startedAt) : '';
   const text = failureText(run?.failureCause, admin, plan.dataTypes);
   return {
     title: `Échec de ${quoted(plan.name)}${at && ` le ${at} UTC`}`,
