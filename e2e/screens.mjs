@@ -217,6 +217,13 @@ export async function reachSiteSummary(page, site, scope, ...names) {
   await page.getByText('Étape 3 sur 3').waitFor();
 }
 
+/** Sources des exécutions simulées : des boîtes de la démo, que `/api/mailboxes` nomme (#674). */
+const DEMO_SOURCES = [
+  'marc.lefevre@exemple.fr',
+  'claire.durand@exemple.fr',
+  'sophie.bernard@exemple.fr',
+];
+
 /**
  * Un état de l'accueil, décrit une fois : `GET /api/overview`, `/api/plans` et `/api/runs` en
  * sont tous tirés, avec les règles du serveur (`overview-routes.ts`), pour que les trois cartes
@@ -244,7 +251,7 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
       id: 1000 - i * 10 - s,
       planId: `plan-${plan}`,
       planName: r.plan,
-      itemId: `source-${s}`,
+      itemId: DEMO_SOURCES[s % DEMO_SOURCES.length],
       startedAt: at(r.minutesAgo, 5).toISOString(),
       finishedAt: done ? at(r.minutesAgo, 45).toISOString() : null,
       durationMs: done ? 40_000 : null,
