@@ -73,7 +73,7 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}caption{text-align:lef
 th,td{border:1px solid var(--line);padding:.35rem .5rem;text-align:left;vertical-align:top;overflow-wrap:break-word}
 td:nth-child(-n+2),td:nth-child(4){white-space:nowrap}
 tr{break-inside:avoid}thead{display:table-header-group}
-.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
+.muted{color:var(--muted)}.ok{color:var(--ok)}.warn{color:var(--warn)}.err{color:var(--err)}
 .hash{font-family:ui-monospace,monospace;font-size:.85em;word-break:break-all}
 footer{margin-top:2rem;padding-top:.75rem;border-top:1px solid var(--line);color:var(--muted)}
 @media screen and (max-width:900px){
@@ -81,7 +81,7 @@ footer{margin-top:2rem;padding-top:.75rem;border-top:1px solid var(--line);color
  table,tbody,tr,td,caption{display:block;width:100%}thead{position:absolute;left:-9999px}
  tr{border:1px solid var(--line);border-radius:6px;margin:0 0 .75rem;padding:.5rem}
  td,td:nth-child(-n+2),td:nth-child(4){border:0;padding:.15rem 0;display:grid;grid-template-columns:7rem 1fr;gap:.5rem;white-space:normal}
- td::before{content:attr(data-label);font-weight:600}
+ td::before{content:attr(data-label);font-weight:600;color:var(--fg)}
 }
 @page{size:A4;margin:15mm}
 @media print{
@@ -120,7 +120,10 @@ function accessTable(rows: readonly AccessRow[]): string {
         r.what,
         r.reason,
       ];
-      return `<tr>${cells.map((v, i) => `<td data-label="${escapeHtml(ACCESS_COLUMNS[i]!)}">${escapeHtml(v)}</td>`).join('')}</tr>`;
+      // Motif non demandé par la console (#720) : grisé, pour ne pas se lire comme un oubli.
+      const muted = (i: number) =>
+        i === cells.length - 1 && !r.reasonAsked ? ' class="muted"' : '';
+      return `<tr>${cells.map((v, i) => `<td data-label="${escapeHtml(ACCESS_COLUMNS[i]!)}"${muted(i)}>${escapeHtml(v)}</td>`).join('')}</tr>`;
     })
     .join('\n');
   return `<table><caption>Consultations, exports et restaurations, du plus ancien au plus récent</caption>

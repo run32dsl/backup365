@@ -8,6 +8,9 @@ export const COMPLIANCE_RESOURCE = 'compliance';
 /** Valeur d'une information absente : jamais de valeur supposée. */
 export const NOT_SET = 'Non renseigné';
 
+/** Motif d'une action pour laquelle la console ne demande pas de motif (issue #720). */
+export const NOT_ASKED = 'Non demandé pour cette action';
+
 /** Ce que la console sait du stockage des sauvegardes. `null` : inconnu. */
 export interface ComplianceStorage {
   /** Lieu de stockage en clair (adresse du stockage S3, ou démonstration). */
@@ -62,7 +65,10 @@ export interface AccessRow {
   kind: AccessKind;
   /** Type, nombre et source (boîte, compte, site) : jamais d'objet, de nom de fichier ni de terme. */
   what: string;
+  /** Motif saisi, `NOT_SET` s'il est attendu mais absent, `NOT_ASKED` s'il n'est pas demandé. */
   reason: string;
+  /** Faux : la console ne demande pas de motif pour cette action. */
+  reasonAsked: boolean;
   hash: string;
 }
 
@@ -128,18 +134,21 @@ const SITE_SCOPES: Record<string, string> = {
 const results = (n: number | undefined) => (n === undefined ? '' : ` (${plural(n, 'résultat')})`);
 const elements = (n: number | undefined) => (n === undefined ? '' : ` (${plural(n, 'élément')})`);
 
-type Described = { kind: AccessKind; what: string; reason?: string | undefined };
+/** Sans `reason` : la console ne demande pas de motif pour cette action. */
+type Described = { kind: AccessKind; what: string } & (
+  { asked: true; reason: string | undefined } | { asked?: never; reason?: never }
+);
 
 /**
  * Périmètre d'une recherche de mails (search-routes.ts) : `*` toutes les boîtes, `*scope` celles
  * d'un opérateur limité, une boîte indexée, ou rien (filtre sur une boîte non indexée, entrée
- * ancienne). Sans cible, la boîte n'est pas connue : écrire « toutes les boîtes » ferait passer
- * deux recherches différentes pour un doublon (#712).
+ * ancienne). Sans cible, une boîte a été filtrée sans être identifiée : écrire « toutes les
+ * boîtes » ferait passer deux recherches différentes pour un doublon (#712).
  */
 function searchScope(target: string | undefined): string {
   if (target === '*') return 'toutes les boîtes';
   if (target === '*scope') return 'ses boîtes autorisées';
-  return target ? `boîte ${target}` : 'boîte non renseignée';
+  return target ? `boîte ${target}` : 'boîte non identifiée';
 }
 
 /**
@@ -170,6 +179,7 @@ function describe(e: AuditEntry, sites: ReadonlyMap<string, string>): Described 
         kind: 'consultation',
         what: `Recherche dans toutes les boîtes${results(e.count)}`,
         reason: e.reason,
+        asked: true,
       };
     case 'list.view onedrive.items':
       return { kind: 'consultation', what: `Liste de fichiers${elements(e.count)} · ${drive}` };
@@ -178,25 +188,32 @@ function describe(e: AuditEntry, sites: ReadonlyMap<string, string>): Described 
     case 'list.view sharepoint.scope':
       return { kind: 'consultation', what: `Contenu à restaurer${elements(e.count)} · ${site}` };
     case 'item.export mail':
-      return { kind: 'export', what: `1 mail (EML) · ${box}`, reason: e.reason };
+      return { kind: 'export', what: `1 mail (EML) · ${box}`, reason: e.reason, asked: true };
     case `item.export ${COMPLIANCE_RESOURCE}`:
-      return { kind: 'export', what: 'Dossier de conformité', reason: e.reason };
+      return { kind: 'export', what: 'Dossier de conformité', reason: e.reason, asked: true };
     case 'restore.request mail.restore': {
       const to = field(e.reason?.startsWith('from=') ? e.reason : undefined, 'to');
       return {
         kind: 'restauration',
         what: `1 mail · ${box}${to ? ` · vers la boîte ${to}` : ''}`,
         reason: typedReason(e.reason, 'from='),
+        asked: true,
       };
     }
     case 'restore.request onedrive.restore':
-      return { kind: 'restauration', what: `1 fichier ou dossier · ${drive}`, reason: e.reason };
+      return {
+        kind: 'restauration',
+        what: `1 fichier ou dossier · ${drive}`,
+        reason: e.reason,
+        asked: true,
+      };
     case 'restore.request sharepoint.restore': {
       const scope = SITE_SCOPES[field(e.reason, 'scope') ?? ''] ?? '1 élément';
       return {
         kind: 'restauration',
         what: `${scope} · ${site}`,
         reason: typedReason(e.reason, 'scope='),
+        asked: true,
       };
     }
     default:
@@ -211,6 +228,7 @@ export function accessRow(
 ): AccessRow | null {
   const d = describe(e, sites);
   if (!d) return null;
+  const asked = d.asked === true;
   const reason = d.reason?.trim();
   return {
     seq: e.seq,
@@ -218,8 +236,22 @@ export function accessRow(
     actor: e.actor,
     kind: d.kind,
     what: d.what,
-    reason: reason ? reason : NOT_SET,
+    reason: reason ? reason : asked ? NOT_SET : NOT_ASKED,
+    reasonAsked: asked,
     hash: e.hash,
+  };
+}
+
+/** Lignes sans motif : non demandé par la console, ou attendu mais absent (issue #720). */
+export interface ReasonGaps {
+  notAsked: number;
+  missing: number;
+}
+
+export function reasonGaps(rows: readonly AccessRow[]): ReasonGaps {
+  return {
+    notAsked: rows.filter((r) => !r.reasonAsked).length,
+    missing: rows.filter((r) => r.reasonAsked && r.reason === NOT_SET).length,
   };
 }
 

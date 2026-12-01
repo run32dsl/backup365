@@ -9,6 +9,7 @@ import {
   parsePeriod,
   periodBounds,
   planSheet,
+  reasonGaps,
   type AccessRow,
   type ComplianceStorage,
   type Dossier,
@@ -140,6 +141,7 @@ export function registerComplianceRoutes(app: FastifyInstance, options: Complian
           .filter((p) => !p.sheet.justified)
           .map((p) => ({ id: p.id, name: p.sheet.name })),
         accesses: accessTotals(accesses),
+        reasons: reasonGaps(accesses),
       };
     },
   );

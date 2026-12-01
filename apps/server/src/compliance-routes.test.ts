@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { buildApp } from './app.js';
 import {
   COMPLIANCE_RESOURCE,
+  NOT_ASKED,
   NOT_SET,
   accessRow,
   parsePeriod,
   planSheet,
+  reasonGaps,
   storageDescription,
 } from './compliance-dossier.js';
-import { csvCell, escapeHtml, integritySentence } from './compliance-render.js';
+import { csvCell, escapeHtml, integritySentence, renderDossierHtml } from './compliance-render.js';
 import { SqliteAuditLog } from './sqlite/sqlite-audit-log.js';
 import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import { buildTestApp, testAuth } from './test-support.js';
@@ -308,6 +310,15 @@ describe('dossier de conformité : contenu', () => {
     expect(body.plans).toBe(2);
     expect(body.missingJustification).toEqual([]);
     expect(body.accesses).toEqual({ consultation: 3, export: 1, restauration: 3 });
+    // Décompte des motifs de « Vérifier » (#720) : celui des lignes du dossier.
+    const html = (await generate(app)).json<ExportResult>().files[0]!.content;
+    const cells = (cell: string) => html.split(cell).length - 1;
+    const reasons = res.json<{ reasons: { notAsked: number; missing: number } }>().reasons;
+    expect(reasons.notAsked).toBeGreaterThan(0);
+    expect(reasons).toEqual({
+      notAsked: cells(`<td data-label="Motif" class="muted">${NOT_ASKED}</td>`),
+      missing: cells(`<td data-label="Motif">${NOT_SET}</td>`),
+    });
     const empty = await app.inject('/api/compliance/summary?from=2020-01-01&to=2020-12-31');
     expect(empty.json()).toMatchObject({
       accesses: { consultation: 0, export: 0, restauration: 0 },
@@ -394,9 +405,10 @@ describe('dossier de conformité : briques', () => {
       accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*', count: 1 })
         ?.what,
     ).toBe('Recherche de mails (1 résultat) · toutes les boîtes');
-    // Sans cible (boîte filtrée non indexée), la recherche n'est pas « toutes les boîtes » (#712).
+    // Sans cible (boîte filtrée non indexée), la recherche n'est pas « toutes les boîtes » (#712),
+    // et la ligne ne se lit pas comme un oubli (#720).
     expect(accessRow({ ...e, action: 'list.view', resource: 'mail.search', count: 0 })?.what).toBe(
-      'Recherche de mails (0 résultat) · boîte non renseignée',
+      'Recherche de mails (0 résultat) · boîte non identifiée',
     );
     expect(
       accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*scope' })?.what,
@@ -420,6 +432,43 @@ describe('dossier de conformité : briques', () => {
         target: 'o@x.test/Dossier RH/paie.xlsx',
       })?.what,
     ).toBe('Versions d’un fichier · OneDrive o@x.test');
+  });
+
+  it('distingue un motif non demandé d’un motif attendu mais absent (#720)', () => {
+    const e = { seq: 1, previousHash: '0', hash: 'h', at: '2026-01-01T00:00:00Z', actor: 'a' };
+    const open = accessRow({ ...e, action: 'item.open', resource: 'mail', target: 'b@x.test/m1' });
+    expect(open).toMatchObject({ reason: NOT_ASKED, reasonAsked: false });
+    const search = accessRow({ ...e, action: 'list.view', resource: 'mail.search', target: '*' });
+    expect(search).toMatchObject({ reason: NOT_ASKED, reasonAsked: false });
+    const exported = accessRow({
+      ...e,
+      action: 'item.export',
+      resource: 'mail',
+      target: 'b@x.test/m1',
+    });
+    expect(exported).toMatchObject({ reason: NOT_SET, reasonAsked: true });
+    const all = accessRow({
+      ...e,
+      action: 'list.view',
+      resource: 'mail.search.all',
+      reason: 'Ticket INC-1',
+    });
+    expect(all).toMatchObject({ reason: 'Ticket INC-1', reasonAsked: true });
+    expect(reasonGaps([open!, search!, exported!, all!])).toEqual({ notAsked: 2, missing: 1 });
+    // Dans le dossier, le motif non demandé est grisé ; le motif absent ne l'est pas.
+    const html = renderDossierHtml({
+      period: { from: '2026-01-01', to: '2026-01-01' },
+      generatedAt: '2026-01-02T00:00:00Z',
+      actor: 'admin',
+      reason: 'Contrôle',
+      demo: false,
+      plans: [],
+      accesses: [open!, exported!],
+      trace: null,
+      integrity: { verification: { ok: true, entries: 1 }, last: null },
+    });
+    expect(html).toContain(`<td data-label="Motif" class="muted">${NOT_ASKED}</td>`);
+    expect(html).toContain(`<td data-label="Motif">${NOT_SET}</td>`);
   });
 
   it('lit le journal au-delà d’une page, sans doublon, dans l’ordre', async () => {
