@@ -18,7 +18,7 @@ export function StatusPage() {
   useEffect(() => {
     void loadStatus().then(setStatus);
   }, []);
-  // Après l'effet de la section « Stockage » (enfant) : une demande non servie (erreur, aucune
+  // Après l'effet de la section « Protection du stockage » (enfant) : une demande non servie (erreur, aucune
   // sauvegarde, pas de section) ne focalise pas la section à une visite ultérieure (#616).
   useEffect(() => {
     if (status !== 'loading') forgetStorageRequest();

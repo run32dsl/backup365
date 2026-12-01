@@ -12,7 +12,7 @@ const report: StatusReport = {
   alertCount: 0,
   rows: [],
 };
-/** Texte de la section « Stockage » de la page Sources, sans balises. */
+/** Texte de la section « Protection du stockage » de la page Sources, sans balises. */
 const storageText = (objectLock: ObjectLock | null) =>
   (
     renderToStaticMarkup(
@@ -115,7 +115,8 @@ describe('Home: warns when a plan requires the lock the storage does not offer (
     expect(html).toContain('Le plan « Direction » exige');
     expect(html).not.toContain('Ventes');
     expect(html).toContain('Les sauvegardes continuent');
-    expect(html).toContain('Voir le stockage');
+    expect(html).toMatch(/<button[^>]*>Voir la protection du stockage<\/button>/u);
+    expect(html).not.toContain('Voir le stockage');
   });
 
   it('stays silent when the storage locks, when no plan requires it, or when it is unknown', () => {

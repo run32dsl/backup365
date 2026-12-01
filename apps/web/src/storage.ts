@@ -51,7 +51,7 @@ export const STORAGE_LABELS = {
   save: 'Enregistrer',
   cancel: 'Annuler',
   remove: 'Retirer la capacité',
-  seeUsage: 'Voir la consommation',
+  seeUsage: 'Voir l’occupation du stockage',
   seeTable: 'Voir les mesures en tableau',
   retry: 'Réessayer',
   loading: 'Chargement du stockage…',

@@ -151,10 +151,10 @@ sauvegardés par Atlas.
   opération est en cours sur cette boîte » pour une restauration, à relancer quelques minutes
   plus tard.
 - **Écritures conditionnelles du stockage.** Cette réservation repose sur des écritures S3
-  conditionnelles. La page Sources (administrateurs) indique, dans la section « Stockage », si
-  le stockage les refuse comme il faut, en mots du produit pour l'administrateur. La console le
-  vérifie au plus une fois par heure, en écrivant puis supprimant un objet jetable dans le
-  bucket. « ✔ À jour » : le stockage les prend en charge. « Sauvegardes et restaurations
+  conditionnelles. État des sources (administrateurs) indique, dans la section « Protection du
+  stockage », si le stockage les refuse comme il faut, en mots du produit pour l'administrateur.
+  La console le vérifie au plus une fois par heure, en écrivant puis supprimant un objet jetable
+  dans le bucket. « ✔ À jour » : le stockage les prend en charge. « Sauvegardes et restaurations
   bloquées sur ce stockage », en bandeau d'erreur sur la page Sources, l'Accueil, Plans de
   protection et les écrans de restauration, signale un stockage qui ignore les écritures
   conditionnelles : depuis le SDK 7.3.0, Atlas refuse d'y écrire, donc toute sauvegarde y
@@ -366,9 +366,9 @@ compte de test.
 Un rançongiciel, ou une personne qui obtient les identifiants du stockage, peut effacer toutes
 les sauvegardes. Le verrouillage des objets du stockage S3 (Object Lock) l'en empêche : chaque
 objet écrit reste ni effaçable ni modifiable pendant une durée fixée. La page « État des sources »
-(administrateurs, section « Stockage », « Protection contre l'effacement ») dit si le stockage
-verrouille les sauvegardes et pour combien de temps. Elle revérifie au plus tard une heure après
-un changement ; redémarrer la console force la vérification.
+(administrateurs, section « Protection du stockage », « Protection contre l'effacement ») dit si
+le stockage verrouille les sauvegardes et pour combien de temps. Elle revérifie au plus tard une
+heure après un changement ; redémarrer la console force la vérification.
 
 **Deux réglages sont nécessaires** : le bucket doit avoir le verrouillage (à activer à sa création
 chez la plupart des fournisseurs) et porter une **durée par défaut**. Atlas crée `atlas-<tenant>` avec le

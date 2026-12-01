@@ -6,7 +6,7 @@ import { HomeCoverage, homeReading } from './HomeCoverage.js';
 import { useHomeData } from './HomeData.js';
 import { ReportFailureNotice } from './reports/ReportFailureNotice.js';
 import { HomeAlerts } from './StorageBlocked.js';
-import { goToStorage } from './status/StorageCheck.js';
+import { SEE_STORAGE_PROTECTION, goToStorage } from './status/StorageCheck.js';
 import { fetchOverview, type Overview } from './overview.js';
 import {
   FAILED_PLANS_HASH,
@@ -154,13 +154,14 @@ export function BackupAction({
   admin: boolean;
   /** Au moins une sauvegarde en retard : « Voir les sources », en contour sous l'action principale. */
   late?: boolean;
-  /** Stockage bloqué : « Voir le stockage », seule action (#616). */
+  /** Stockage bloqué : « Voir la protection du stockage », seule action (#616, #678). */
   storageBlocked?: boolean;
   /** Connexion Microsoft 365 interrompue : « Voir les sources », seule action (#622). */
   interrupted?: boolean;
 }) {
   // Ouvre déjà État des sources : pas de « Voir les sources » en plus (#616).
-  if (storageBlocked) return <Button onClick={() => goToStorage()}>Voir le stockage</Button>;
+  if (storageBlocked)
+    return <Button onClick={() => goToStorage()}>{SEE_STORAGE_PROTECTION}</Button>;
   // La conduite à tenir est dans le bandeau sous le `h1` : aucun bouton n'y renvoie (#622).
   if (interrupted) return <Button onClick={goToSources}>Voir les sources</Button>;
   const sources = late && (

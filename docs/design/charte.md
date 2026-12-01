@@ -83,9 +83,12 @@ composant s'y ajoute avec ses tests de comportement.
   Stockage bloqué (#612) : carte « Sauvegarde » en « ✖ Interrompue », « Aucune sauvegarde ne
   partira tant que le stockage n’est pas corrigé. » à la place de l'échéance, sans « Sauvegarder
   maintenant », que la connexion soit reliée ou non. La carte ne répète pas le titre du bandeau
-  et passe directement aux échecs et retards ; son seul bouton, « Voir le stockage », ouvre État
-  des sources sur la section « Stockage » (titre focalisé), sans « Voir les sources » en plus
-  (#616). Connexion Microsoft 365 interrompue : même règle (#622). La carte « Sauvegarde » reste
+  et passe directement aux échecs et retards ; son seul bouton, « Voir la protection du
+  stockage », ouvre État des sources sur la section « Protection du stockage » (titre focalisé),
+  sans « Voir les sources » en plus (#616, #678). Le bandeau « Sauvegardes sans protection contre
+  l'effacement » mène au même endroit avec le même libellé ; celui du remplissage dit « Voir
+  l’occupation du stockage » et ouvre la vue Sources › Stockage, onglet actif. « Stockage » seul
+  ne nomme que cette vue (onglet et `h1`). Connexion Microsoft 365 interrompue : même règle (#622). La carte « Sauvegarde » reste
   en « ✖ Interrompue » mais ne répète ni le titre ni la phrase du bandeau (« Aucune sauvegarde ne
   part depuis… ») et passe directement aux échecs et retards ; son seul bouton, « Voir les
   sources », est l'action principale, sans renvoi vers le bandeau. « Prochaine sauvegarde » dit
@@ -134,7 +137,7 @@ composant s'y ajoute avec ses tests de comportement.
   stockage », quels que soient les échecs ; son corps donne d'abord la conduite à tenir
   (« Prévenez l’exploitant du serveur : le stockage est à faire corriger. »), dit que les
   sauvegardes listées sont antérieures au blocage, puis donne les compteurs et les autres
-  problèmes. La section « Stockage », en `Alert` d'erreur sans titre, remonte juste sous le
+  problèmes. La section « Protection du stockage », en `Alert` d'erreur sans titre, remonte juste sous le
   bandeau, avant « Services » ; elle ne garde que l'explication (le stockage ne bloque pas deux
   opérations simultanées sur une même source, donc rien n'y est fait), titre et conduite à tenir
   n'étant dits qu'une fois, dans le bandeau (#616). Le même `Alert` d'erreur (`StorageBlocked`)

@@ -5,7 +5,7 @@ import { Alert, StatusPill } from '../ui/index.js';
 import { ObjectLockSection } from './ObjectLock.js';
 
 /**
- * Textes de la section « Stockage », en mots du produit : ce que le résultat de la vérification
+ * Textes de la section « Protection du stockage », en mots du produit : ce que le résultat de la vérification
  * change pour les données. Le terme technique reste dans la documentation de l'exploitant.
  */
 export const CONDITIONAL_WRITES = {
@@ -25,19 +25,28 @@ export const CONDITIONAL_WRITES = {
   before: 'Les sauvegardes listées plus bas sont antérieures au blocage.',
 } as const;
 
-/** Identifiant du titre de la section « Stockage », cible de « Voir le stockage » (#616). */
+/**
+ * Titre de la section d'État des sources : blocage des écritures et protection contre
+ * l'effacement. « Stockage » seul nomme la vue Sources › Stockage (#678).
+ */
+export const STORAGE_PROTECTION_TITLE = 'Protection du stockage';
+
+/** Libellé des boutons qui ouvrent cette section (#678). */
+export const SEE_STORAGE_PROTECTION = 'Voir la protection du stockage';
+
+/** Identifiant du titre de la section, cible de « Voir la protection du stockage » (#616). */
 export const STORAGE_SECTION_ID = 'storage-title';
 
-/** Vrai entre « Voir le stockage » et l'affichage de la section, qui prend alors le focus. */
+/** Vrai entre « Voir la protection du stockage » et l'affichage de la section, qui prend le focus. */
 let storageRequested = false;
 
-/** « Voir le stockage » (Accueil) : ouvre État des sources, la section « Stockage » à l'écran. */
+/** « Voir la protection du stockage » (Accueil) : ouvre État des sources, la section à l'écran. */
 export function goToStorage(location: { hash: string } = window.location): void {
   storageRequested = true;
   location.hash = STATUS_HASH;
 }
 
-/** Oublie la demande : État des sources est chargé, avec ou sans section « Stockage ». */
+/** Oublie la demande : État des sources est chargé, avec ou sans section « Protection du stockage ». */
 export function forgetStorageRequest(): void {
   storageRequested = false;
 }
@@ -55,7 +64,7 @@ export function revealStorage(title: Reachable | null): boolean {
 }
 
 /**
- * Section « Stockage » de la page Sources (administrateurs) : le stockage refuse-t-il les
+ * Section « Protection du stockage » de la page Sources (administrateurs) : le stockage refuse-t-il les
  * écritures conditionnelles sur lesquelles le SDK fonde son bail par source ? Depuis le SDK 7.3.0,
  * Atlas refuse d'écrire sur un stockage qui les ignore (`ignored`) : sauvegardes et restaurations
  * y échouent. Rien si le serveur ne l'a pas dit (autre rôle, stockage non configuré).
@@ -84,7 +93,7 @@ function StorageSection({
   return (
     <section className="status-section" aria-labelledby={STORAGE_SECTION_ID}>
       <h2 id={STORAGE_SECTION_ID} ref={title} tabIndex={-1}>
-        Stockage
+        {STORAGE_PROTECTION_TITLE}
       </h2>
       {state === 'supported' && (
         <p>
