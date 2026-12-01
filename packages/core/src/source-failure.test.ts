@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { annotateBackupStarts, annotateFailures, type PlanRun } from './protection-plan.js';
-import { buildServiceSummaries, effectiveState, type StatusRow } from './status.js';
+import { buildServiceSummaries, effectiveState, isFailing, type StatusRow } from './status.js';
 
 const row = (id: string, workload: StatusRow['workload'] = 'mail'): StatusRow => ({
   kind: 'mailbox',
@@ -82,6 +82,64 @@ describe('annotateFailures', () => {
       new Date('2026-11-25T08:00:00Z'),
     ).find((s) => s.service === 'mail');
     expect(mail?.state).toBe('missing');
+  });
+});
+
+describe('the state of a source follows its latest backup (#718)', () => {
+  // Point de restauration à 12:51, à l'heure de l'échec de « Boîte direction, quotidien ».
+  const failedAt = '2026-12-01T12:51:00.000Z';
+  const rows = [{ ...row('a@example.test'), lastSnapshotAt: failedAt }];
+  const success = (startedAt: string): PlanRun => ({
+    startedAt,
+    finishedAt: new Date(Date.parse(startedAt) + 60_000).toISOString(),
+    status: 'success',
+  });
+
+  it('is up to date, dated by the start of the later successful run of another plan', () => {
+    const later = '2026-12-01T12:52:00.000Z';
+    const runsOf = (id: string) => (id === 'p1' ? [run('failed', failedAt)] : [success(later)]);
+    const [a] = annotateFailures(rows, [failedPlan, goodPlan], runsOf);
+    expect(a?.failure?.backedUpAfter).toEqual({ plan: 'Messagerie Direction', at: later });
+    expect(a?.lastBackupStartedAt).toBe(later);
+    expect(a && effectiveState(a)).toBe('ok');
+    expect(a && isFailing(a)).toBe(false);
+  });
+
+  it('stays failed, dated by its last success, without a success after the failure', () => {
+    const before = '2026-11-30T12:51:00.000Z';
+    const runsOf = (id: string) => (id === 'p1' ? [run('failed', failedAt), success(before)] : []);
+    const [a] = annotateFailures(rows, [failedPlan, goodPlan], runsOf);
+    expect(a?.failure?.backedUpAfter).toBeUndefined();
+    expect(a && effectiveState(a)).toBe('missing');
+    expect(a?.lastBackupStartedAt).toBe(before);
+  });
+
+  it('stays failed when the success started before the failure ended, or copied nothing', () => {
+    // Échec de 12:40 à 12:51, réussite de 12:45 à 12:50 : rien n'est sauvegardé après 12:51.
+    const longFailure: PlanRun = {
+      startedAt: '2026-12-01T12:40:00.000Z',
+      finishedAt: failedAt,
+      status: 'failed',
+    };
+    const overlap = (id: string) =>
+      id === 'p1' ? [longFailure] : [success('2026-12-01T12:45:00.000Z')];
+    const [a] = annotateFailures(rows, [failedPlan, goodPlan], overlap);
+    expect(a?.failure?.backedUpAfter).toBeUndefined();
+    expect(a && effectiveState(a)).toBe('missing');
+    const empty: PlanRun = {
+      ...success('2026-12-01T12:52:00.000Z'),
+      noSnapshotReason: 'no_content',
+    };
+    const nothing = (id: string) => (id === 'p1' ? [run('failed', failedAt)] : [empty]);
+    const [b] = annotateFailures(rows, [failedPlan, goodPlan], nothing);
+    expect(b?.failure?.backedUpAfter).toBeUndefined();
+    expect(b?.lastBackupStartedAt).toBeNull();
+  });
+
+  it('has no date when it never succeeded: never the time of a failed run', () => {
+    const [a] = annotateFailures(rows, [failedPlan], () => [run('failed', failedAt)]);
+    expect(a && effectiveState(a)).toBe('missing');
+    expect(a?.lastBackupStartedAt).toBeNull();
   });
 });
 

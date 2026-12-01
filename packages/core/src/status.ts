@@ -25,9 +25,11 @@ export interface StatusRow {
   lastSnapshotAt: string | null;
   /**
    * Ajouté par `GET /api/status` pour les administrateurs : début de l'exécution réussie qui a
-   * produit ce dernier instantané (`annotateBackupStarts`). L'écran date la sauvegarde ainsi.
+   * produit ce dernier instantané (`annotateBackupStarts`), ou de la réussite postérieure à un
+   * échec (`annotateFailures`). L'écran date la sauvegarde ainsi. `null` : aucune réussite à
+   * dater, l'écran affiche « — » plutôt que l'heure d'une exécution en échec (#718).
    */
-  lastBackupStartedAt?: string;
+  lastBackupStartedAt?: string | null;
   /** Âge en heures entières (arrondi à l'inférieur) ; `null` si absent. */
   ageHours: number | null;
   state: BackupState;
@@ -35,9 +37,17 @@ export interface StatusRow {
   failure?: SourceFailure;
 }
 
-/** État affiché : une source dont un plan a échoué n'est jamais « à jour » (elle est en échec). */
+/**
+ * État affiché : une source dont un plan a échoué est en échec, sauf si une réussite postérieure
+ * l'a sauvegardée ensuite (`backedUpAfter`) ; l'état suit la sauvegarde la plus récente (#718).
+ */
 export function effectiveState(row: Pick<StatusRow, 'state' | 'failure'>): BackupState {
-  return row.state === 'ok' && row.failure ? 'missing' : row.state;
+  return row.state === 'ok' && isFailing(row) ? 'missing' : row.state;
+}
+
+/** Un plan couvrant la source a échoué et aucune réussite ne l'a sauvegardée depuis. */
+export function isFailing(row: Pick<StatusRow, 'failure'>): boolean {
+  return row.failure !== undefined && row.failure.backedUpAfter === undefined;
 }
 
 export interface StatusReport {

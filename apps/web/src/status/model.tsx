@@ -1,5 +1,6 @@
 import {
   effectiveState,
+  isFailing,
   type BackupState,
   type ComplianceState,
   type StatusReport,
@@ -20,7 +21,8 @@ export type ServiceEntry = NonNullable<StatusReport['services']>[number];
  * Activités et Plans de protection ; à défaut, l'heure du point de restauration.
  */
 export function backupAt(r: Pick<Row, 'lastSnapshotAt' | 'lastBackupStartedAt'>): string | null {
-  return r.lastBackupStartedAt ?? r.lastSnapshotAt;
+  // `null` : seule une exécution en échec daterait la ligne, elle affiche « — » (#718).
+  return r.lastBackupStartedAt === undefined ? r.lastSnapshotAt : r.lastBackupStartedAt;
 }
 
 /**
@@ -32,6 +34,7 @@ export function backupAge(
   r: Pick<Row, 'lastSnapshotAt' | 'lastBackupStartedAt' | 'ageHours'>,
   generatedAt: string,
 ): number | null {
+  if (r.lastBackupStartedAt === null) return null;
   const at = Date.parse(backupAt(r) ?? '');
   const now = Date.parse(generatedAt);
   if (r.ageHours === null || Number.isNaN(at) || Number.isNaN(now)) return r.ageHours;
@@ -101,6 +104,6 @@ export function lateCause(service: ServiceEntry['service'], rows: readonly Row[]
   const own = rows.filter((r) => serviceOf(r) === service);
   const late = own.filter((r) => effectiveState(r) !== 'ok').length;
   if (late === 0) return '';
-  const failed = own.filter((r) => effectiveState(r) !== 'ok' && r.failure).length;
+  const failed = own.filter((r) => effectiveState(r) !== 'ok' && isFailing(r)).length;
   return `${plural(late, UNIT_NAMES[service])} sur ${own.length} en ${failed === late ? 'échec' : 'retard'}`;
 }

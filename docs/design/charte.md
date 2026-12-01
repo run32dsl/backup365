@@ -78,6 +78,12 @@ composant s'y ajoute avec ses tests de comportement.
   « Détail » de la section « Sauvegardes », et la note « dernière réussite par « plan » le … ».
   L'ancienneté d'une ligne est comptée depuis cette même date. L'exécution retenue a commencé
   avant la sauvegarde et fini après ; sans elle, la ligne garde l'heure de la sauvegarde.
+  Une exécution en échec ne date jamais une sauvegarde, et l'état d'une source suit sa
+  sauvegarde la plus récente : une source dont un plan a échoué puis qu'un autre plan a
+  sauvegardée ensuite est « À jour », datée par le début de cette réussite, avec la note
+  `--muted` « Plan « … » : échec le … UTC, boîte sauvegardée ensuite par « … ». » (l'échec reste
+  dans « Plans en retard ou en échec »). Sans réussite postérieure, elle est « En échec » et
+  « Dernière sauvegarde (UTC) » donne sa dernière réussite, ou « — » s'il n'y en a jamais eu.
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et

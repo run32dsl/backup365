@@ -1481,6 +1481,15 @@ export const SCREENS = [
     hash: '#/sources',
     role: 'admin',
     prepare: async (page) => {
+      // En démo, « Messagerie Direction » sauvegarde la boîte après l'échec : elle est à jour
+      // (#718). La réponse est modifiée pour montrer une boîte sans réussite depuis son échec.
+      await page.route('**/api/status', async (route) => {
+        const res = await route.fetch();
+        const body = await res.json();
+        for (const row of body.rows) if (row.failure) delete row.failure.backedUpAfter;
+        await route.fulfill({ response: res, json: body });
+      });
+      await page.reload();
       await page.getByRole('link', { name: 'Voir les sauvegardes en échec : Messagerie' }).click();
       await page.locator('td .badge', { hasText: 'En échec' }).first().waitFor();
     },
