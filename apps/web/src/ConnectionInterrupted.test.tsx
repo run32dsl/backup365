@@ -5,14 +5,16 @@ import {
   ConnectionInterrupted,
   RUN_SUSPENDED_TEXT,
   connectionView,
+  interruptedSentence,
   lastKnownRun,
 } from './ConfigurationBlock.js';
 import { OverviewView } from './Home.js';
-import { HomeCoverage } from './HomeCoverage.js';
+import { HomeCoverage, homeReading } from './HomeCoverage.js';
 import type { HomeData } from './HomeData.js';
 import type { Overview } from './overview.js';
 import { PlansListView } from './plans/PlansListView.js';
 import { RunBlocked } from './plans/RunDialog.js';
+import type { RunItem } from './activities/runs.js';
 import type { PlanItem } from './plans.js';
 
 const noop = () => undefined;
@@ -70,7 +72,7 @@ const data: HomeData = {
   events: [],
 };
 
-const SINCE = 'Aucune sauvegarde ne part depuis le 26/11/2026 22:06 UTC.';
+const SINCE = 'Aucune sauvegarde ne part depuis le 26/11/2026 22:05 UTC.';
 
 /** L'accueil d'un administrateur tel que `Home` l'assemble, connexion interrompue. */
 const interruptedHome = () =>
@@ -97,8 +99,8 @@ const interruptedHome = () =>
   );
 
 describe('connectionView: one reading of the Microsoft 365 connection (#604)', () => {
-  it('takes the most recent run of all plans as the last known run', () => {
-    expect(lastKnownRun(plans)).toBe('2026-11-26T22:06:00.000Z');
+  it('takes the latest run start of all plans as the last known run (#714)', () => {
+    expect(lastKnownRun(plans)).toBe('2026-11-26T22:05:00.000Z');
     expect(lastKnownRun([neverRun])).toBeNull();
     const running: PlanItem = {
       ...okPlan,
@@ -109,7 +111,7 @@ describe('connectionView: one reading of the Microsoft 365 connection (#604)', (
 
   it('is interrupted once a run exists, to configure without any run', () => {
     expect(connectionView(unlinked, plans)).toEqual({
-      interruptedSince: '2026-11-26T22:06:00.000Z',
+      interruptedSince: '2026-11-26T22:05:00.000Z',
     });
     expect(connectionView(unlinked, [neverRun])).toBe('unconfigured');
     expect(connectionView(unlinked, [])).toBe('unconfigured');
@@ -265,5 +267,79 @@ describe('« Lancement impossible » for want of a connection', () => {
     expect(html).toContain('alert-error');
     expect(html).toContain('role="alert"');
     expect(html).not.toContain('alert-warning');
+  });
+});
+
+describe('One interruption date for Plans and Home (#714)', () => {
+  // « Archives » finit à 11:24:30 ; « Messagerie Direction » commence ensuite, à 11:25:10.
+  const earlier: PlanItem = {
+    ...okPlan,
+    id: 'p4',
+    name: 'Archives',
+    lastRun: {
+      status: 'success',
+      startedAt: '2026-12-01T11:20:00.000Z',
+      finishedAt: '2026-12-01T11:24:30.000Z',
+      noSnapshotReason: null,
+    },
+  };
+  const later: PlanItem = {
+    ...okPlan,
+    lastRun: {
+      status: 'success',
+      startedAt: '2026-12-01T11:25:10.000Z',
+      finishedAt: '2026-12-01T11:25:50.000Z',
+      noSnapshotReason: null,
+    },
+  };
+  const both = [earlier, later];
+  const event = (plan: PlanItem, id: number): RunItem => ({
+    id,
+    planId: plan.id,
+    planName: plan.name,
+    itemId: 'source-1',
+    startedAt: plan.lastRun!.startedAt,
+    finishedAt: plan.lastRun!.finishedAt,
+    durationMs: 40_000,
+    result: 'success',
+    itemsSaved: 1,
+    sourceBytes: 1,
+  });
+  const sentence = interruptedSentence('2026-12-01T11:25:10.000Z');
+
+  it('reads « … depuis le 01/12/2026 11:25 UTC. », as in the captured state', () => {
+    expect(sentence).toBe('Aucune sauvegarde ne part depuis le 01/12/2026 11:25 UTC.');
+  });
+
+  it('dates the Plans banner, its « Lancement impossible » box and the Home banner by the latest run start', () => {
+    const view = connectionView(unlinked, both);
+    const plansSince = typeof view === 'object' ? view.interruptedSince : '';
+    const home = homeReading(true, 'loading', unlinked, {
+      plans: both,
+      events: [event(later, 2), event(earlier, 1)],
+    });
+    expect(plansSince).toBe('2026-12-01T11:25:10.000Z');
+    expect(home.since).toBe(plansSince);
+    expect(lastKnownRun(both)).toBe(plansSince);
+    // Aucune « Dernière exécution (UTC) » ne commence après la date du bandeau.
+    for (const p of both) {
+      expect(Date.parse(p.lastRun!.startedAt)).toBeLessThanOrEqual(Date.parse(plansSince));
+    }
+    const plansBanner = renderToStaticMarkup(
+      <ConnectionInterrupted since={plansSince} runSuspended />,
+    );
+    const homeBanner = renderToStaticMarkup(
+      <ConfigurationNotice config={unlinked} plans={both} listed={home.listed} />,
+    );
+    const box = renderToStaticMarkup(
+      <RunBlocked
+        problem={{ message: 'Sauvegarde indisponible', code: 'backup_not_configured' }}
+        planName="Messagerie Direction"
+        reason="Contrôle"
+        since={lastKnownRun(both)}
+        onClose={noop}
+      />,
+    );
+    for (const html of [plansBanner, homeBanner, box]) expect(html).toContain(sentence);
   });
 });

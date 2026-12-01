@@ -58,11 +58,14 @@ export function connectionLine(config: ConfigurationState): string | null {
   return `Microsoft 365 connecté · ${workloads}`;
 }
 
-/** Fin (ou début, si elle dure encore) de l'exécution la plus récente des plans ; `null` sans exécution. */
+/**
+ * Début de l'exécution la plus récente des plans, celui de la colonne « Dernière exécution (UTC) »
+ * et de « Derniers événements » : aucune ligne ne commence après (#714). `null` sans exécution.
+ */
 export function lastKnownRun(plans: readonly PlanItem[]): string | null {
   let last: string | null = null;
   for (const p of plans) {
-    const at = p.lastRun ? (p.lastRun.finishedAt ?? p.lastRun.startedAt) : null;
+    const at = p.lastRun?.startedAt ?? null;
     if (at !== null && (last === null || Date.parse(at) > Date.parse(last))) last = at;
   }
   return last;
