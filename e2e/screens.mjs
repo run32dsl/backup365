@@ -85,6 +85,33 @@ async function toComplianceCheck(page) {
   await page.getByRole('button', { name: 'Générer le dossier' }).waitFor();
 }
 
+/** Réponse de la génération du dossier, par serveur de démonstration (une largeur chacun). */
+const complianceDossiers = new Map();
+
+/**
+ * Clique « Générer le dossier ». Comme dans la console, où les fichiers restent ceux de la
+ * génération, les captures montrent une seule génération : la première faite sur ce serveur,
+ * rejouée ensuite. Sans cela, chaque écran inscrirait une nouvelle trace et lirait les
+ * précédentes comme des exports (#716).
+ *
+ * @param {import('@playwright/test').Page} page
+ */
+async function generateComplianceDossier(page) {
+  const origin = new URL(page.url()).origin;
+  await page.route('**/api/compliance/export', async (route) => {
+    const kept = complianceDossiers.get(origin);
+    if (kept) {
+      await route.fulfill({ status: 200, json: kept });
+      return;
+    }
+    const res = await route.fetch();
+    const json = await res.json();
+    if (res.ok()) complianceDossiers.set(origin, json);
+    await route.fulfill({ response: res, json });
+  });
+  await page.getByRole('button', { name: 'Générer le dossier' }).click();
+}
+
 /**
  * Génère le dossier, puis ouvre le HTML téléchargé à la place de la console, à l'écran ou en
  * aperçu avant impression.
@@ -94,7 +121,7 @@ async function toComplianceCheck(page) {
  */
 async function openComplianceDossier(page, media) {
   await toComplianceCheck(page);
-  await page.getByRole('button', { name: 'Générer le dossier' }).click();
+  await generateComplianceDossier(page);
   const link = page.getByRole('link', { name: 'Télécharger le dossier (HTML)' });
   // Le fichier réellement téléchargé : la console interdit de relire l'adresse `blob:` (CSP).
   const [download] = await Promise.all([page.waitForEvent('download'), link.click()]);
@@ -1408,7 +1435,8 @@ export const SCREENS = [
     },
   },
   {
-    // Dossier de conformité (#658), étape 3 : récapitulatif avant génération.
+    // Dossier de conformité (#658), étape 3 : récapitulatif avant génération. Capturé avant les
+    // écrans qui génèrent, pour annoncer ce que le dossier liste (#716).
     name: 'conformite-verifier',
     hash: '#/conformite',
     role: 'admin',
@@ -1420,7 +1448,7 @@ export const SCREENS = [
     role: 'admin',
     prepare: async (page) => {
       await toComplianceCheck(page);
-      await page.getByRole('button', { name: 'Générer le dossier' }).click();
+      await generateComplianceDossier(page);
       await page.getByRole('link', { name: 'Télécharger le dossier (HTML)' }).waitFor();
     },
   },

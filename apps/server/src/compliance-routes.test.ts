@@ -9,7 +9,7 @@ import {
   planSheet,
   storageDescription,
 } from './compliance-dossier.js';
-import { csvCell, escapeHtml } from './compliance-render.js';
+import { csvCell, escapeHtml, integritySentence } from './compliance-render.js';
 import { SqliteAuditLog } from './sqlite/sqlite-audit-log.js';
 import { SqlitePlanStore } from './sqlite/sqlite-plan-store.js';
 import { buildTestApp, testAuth } from './test-support.js';
@@ -323,16 +323,25 @@ describe('dossier de conformité : contenu', () => {
     const html = body.files[0]!.content;
     const seqs = dossierSeqs(html);
     expect(seqs).toHaveLength(announced);
-    expect(html).toContain(`${announced} accès et restaurations`);
+    // « Vérifier », la Synthèse et la ligne « Totaux » donnent le même nombre, au même libellé.
+    expect(html).toContain(`${announced} consultations, exports et restaurations`);
+    const totalsLine = /Totaux : (\d+) consultations?, (\d+) exports?, (\d+) restaurations?/.exec(
+      html,
+    );
+    expect(totalsLine?.slice(1).reduce((a, b) => a + Number(b), 0)).toBe(announced);
+    expect(html).not.toContain('Dossier de conformité</td>');
     const trace = await complianceTraces(audit);
     expect(trace).toHaveLength(1);
     expect(seqs).not.toContain(trace[0]);
     expect(html).toContain(
       `Cette génération est inscrite au journal d’audit (entrée n° ${trace[0]}).`,
     );
-    // Le contrôle d'intégrité couvre la trace, et l'écran de résultat donne le même nombre.
+    // Un seul N : trace de l'en-tête, borne de la section 4 et phrase de l'écran de résultat.
     expect(body.integrity.entries).toBe(trace[0]);
-    expect(html).toContain(`Entrées contrôlées : n° 1 à ${body.integrity.entries}.`);
+    expect(html).toContain(`Entrées contrôlées : n° 1 à ${trace[0]}.`);
+    expect(body.integrity.sentence).toBe(
+      `Journal d’audit intact : entrées n° 1 à ${trace[0]} contrôlées.`,
+    );
   });
 
   it('liste un dossier généré auparavant comme un export, mais pas lui-même', async () => {
@@ -361,6 +370,21 @@ async function complianceTraces(audit: AuditLog): Promise<number[]> {
 }
 
 describe('dossier de conformité : briques', () => {
+  it('désigne les entrées contrôlées par leurs numéros', () => {
+    const sentence = (
+      verification: Parameters<typeof integritySentence>[0]['integrity']['verification'],
+    ) => integritySentence({ integrity: { verification, last: null } });
+    expect(sentence({ ok: true, entries: 1 })).toBe(
+      'Journal d’audit intact : entrée n° 1 contrôlée.',
+    );
+    expect(sentence({ ok: true, entries: 106 })).toBe(
+      'Journal d’audit intact : entrées n° 1 à 106 contrôlées.',
+    );
+    expect(sentence({ ok: false, entries: 3, brokenAt: 4, reason: 'x' })).toBe(
+      'Intégrité du journal non démontrée. Première anomalie : entrée n° 4.',
+    );
+  });
+
   it('écarte toute entrée hors de la liste autorisée', () => {
     const e = { seq: 1, previousHash: '0', hash: 'h', at: '2026-01-01T00:00:00Z', actor: 'a' };
     expect(accessRow({ ...e, action: 'auth.login', resource: 'session' })).toBeNull();

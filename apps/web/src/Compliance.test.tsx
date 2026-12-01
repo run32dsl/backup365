@@ -1,3 +1,4 @@
+import { resolveObjectURL } from 'node:buffer';
 import { createRef } from 'react';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -15,9 +16,11 @@ import {
   reasonError,
   summaryLines,
   type ComplianceSummary,
+  type DossierResult,
 } from './compliance.js';
 import { CheckStep } from './compliance/CheckStep.js';
 import { PeriodStep } from './compliance/PeriodStep.js';
+import { ResultView } from './compliance/ResultView.js';
 import { CompliancePage } from './CompliancePage.js';
 import { SettingsNav } from './ui/index.js';
 
@@ -192,5 +195,47 @@ describe('Conformité : réseau', () => {
     expect(generatedSentence('2026-11-30T09:14:05.000Z')).toBe(
       'Dossier généré le 30/11/2026 à 09:14 UTC',
     );
+  });
+});
+
+describe('Conformité : résultat', () => {
+  const RESULT: DossierResult = {
+    generatedAt: '2026-12-01T11:55:00.000Z',
+    integrity: {
+      ok: true,
+      entries: 12,
+      sentence: 'Journal d’audit intact : entrées n° 1 à 12 contrôlées.',
+    },
+    files: [
+      { kind: 'html', name: 'dossier.html', type: 'text/html', content: '<p>dossier n° 12</p>' },
+      { kind: 'plans', name: 'plans.csv', type: 'text/csv', content: 'Plan\r\n' },
+      { kind: 'accesses', name: 'acces.csv', type: 'text/csv', content: 'N°\r\n' },
+    ],
+  };
+
+  it('télécharge le contenu figé à la génération, sans nouvel appel au serveur', async () => {
+    const calls: unknown[] = [];
+    const saved = globalThis.fetch;
+    globalThis.fetch = ((...args: unknown[]) => {
+      calls.push(args);
+      return Promise.reject(new Error('aucun appel attendu'));
+    }) as typeof fetch;
+    try {
+      const html = renderToString(
+        <ResultView result={RESULT} titleRef={createRef()} onClose={noop} />,
+      );
+      expect(text(html)).toContain('entrées n° 1 à 12 contrôlées');
+      expect(text(html)).toContain('Consultations, exports et restaurations (CSV)');
+      // Chaque lien désigne le fichier rendu à la génération : le lire deux fois donne le même.
+      const hrefs = [...html.matchAll(/href="(blob:[^"]+)"/g)].map((m) => m[1]!);
+      expect(hrefs).toHaveLength(3);
+      for (const [i, href] of hrefs.entries()) {
+        expect(await resolveObjectURL(href)?.text()).toBe(RESULT.files[i]!.content);
+        expect(await resolveObjectURL(href)?.text()).toBe(RESULT.files[i]!.content);
+      }
+      expect(calls).toEqual([]);
+    } finally {
+      globalThis.fetch = saved;
+    }
   });
 });
