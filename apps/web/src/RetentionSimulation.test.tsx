@@ -11,6 +11,7 @@ import {
 } from './plans/RetentionSimulation.js';
 import { recapRows, emptyForm, retentionHelp } from './plans/form.js';
 import type { PlanItem } from './plans/model.js';
+import { StepWhat } from './plans/wizard/StepWhat.js';
 
 const plan = (id: string, name: string, retentionDays: number, over: Partial<PlanItem> = {}) =>
   ({
@@ -87,7 +88,21 @@ describe('section Conservation (issues #79, #698)', () => {
       ),
       ...recapRows(emptyForm()).map(([k, v]) => `${k} ${v}`),
       retentionHelp(365),
+      // Étape 1 de la création, sélecteurs vides (boîtes et sites).
+      text(
+        renderToStaticMarkup(
+          <StepWhat
+            form={{ ...emptyForm(), scope: 'selection', dataTypes: ['mail', 'sharepoint'] }}
+            errors={{}}
+            mailboxes={[]}
+            sites={[]}
+            patch={() => undefined}
+          />,
+        ),
+      ),
     ];
+    expect(texts.at(-1)).toContain('Aucune boîte à choisir.');
+    expect(texts.at(-1)).toContain('Aucun site à choisir.');
     for (const t of texts) expect(t).not.toMatch(/simulation|pour l’instant/i);
     expect(recapRows(emptyForm())).toContainEqual([
       'Durée de conservation',
