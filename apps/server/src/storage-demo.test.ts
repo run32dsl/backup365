@@ -99,6 +99,55 @@ describe('Stockage de démo, tiré des exécutions', () => {
     expect(body.services.reduce((a, s) => a + s.bytes, 0)).toBe(body.forecast.usedBytes);
   });
 
+  it('ne donne aucun volume à un plan sans exécution réussie (#732)', async () => {
+    const { auth } = testAuth();
+    const plans = SqlitePlanStore.open(':memory:');
+    const storageStore = SqliteStorageStore.open(':memory:');
+    await seedDemo(auth, undefined, NOW, plans);
+    // Un plan dont toutes les exécutions échouent, semé avant les mesures.
+    const failing = plans.create({
+      name: 'Toujours en échec',
+      scope: 'all',
+      selection: [],
+      dataTypes: ['mail'],
+      rpoHours: 24,
+      rtoHours: null,
+      retentionDays: 30,
+      gdprJustification: 'Démonstration.',
+    });
+    const at = new Date(NOW - 86_400_000).toISOString();
+    plans.finishRun(plans.startRun(failing.id, 'boite', at)!, 'failed', at, 'backup_errors');
+    seedDemoStorage(storageStore, plans, NOW);
+    const app = withHeaders(
+      buildApp({ version: '1', auth, audit: SqliteAuditLog.open(':memory:'), plans, storageStore }),
+      sessionFor(auth, 'root', 'admin').headers,
+    );
+    const body = (await app.inject({ method: 'GET', url: '/api/storage' })).json<{
+      forecast: { usedBytes: number };
+      services: { bytes: number }[];
+      plans: { planId: string | null; bytes: number | null; change30: number | null }[];
+    }>();
+    for (const plan of plans.list()) {
+      const successes = plans.listRuns(plan.id, 1000).filter((r) => r.status === 'success');
+      const row = body.plans.find((p) => p.planId === plan.id)!;
+      if (successes.length === 0) expect(row.bytes ?? 0).toBe(0);
+      if (successes.length === 0) expect(row.change30 ?? 0).toBe(0);
+    }
+    expect(body.plans.find((p) => p.planId === failing.id)).toMatchObject({
+      bytes: null,
+      change30: null,
+    });
+    // « Boîte direction, quotidien » : le volume de sa seule réussite (nuit 2), pas de ses échecs.
+    const direction = plans.list().find((p) => p.name === 'Boîte direction, quotidien')!;
+    const won = plans.listRuns(direction.id, 1000).filter((r) => r.status === 'success');
+    expect(won).toHaveLength(1);
+    expect(body.plans.find((p) => p.planId === direction.id)!.bytes).toBe(won[0]!.sourceBytes);
+    // Somme des plans = somme des services = total.
+    const total = body.forecast.usedBytes;
+    expect(body.plans.reduce((a, p) => a + (p.bytes ?? 0), 0)).toBe(total);
+    expect(body.services.reduce((a, s) => a + s.bytes, 0)).toBe(total);
+  });
+
   it('ne réécrit rien si des mesures existent déjà', async () => {
     const { plans } = await setup();
     const store = SqliteStorageStore.open(':memory:');
