@@ -4,6 +4,7 @@ import {
   dayOfNumber,
   growthPerDay,
   percentText,
+  signedBytesText,
   storageBreakdown,
   storageBytesText,
   storageForecast,
@@ -154,6 +155,26 @@ describe('storageBreakdown', () => {
       { planId: 'a', name: 'Plan A', bytes: 100, change30: 40 },
       { planId: null, name: null, bytes: 30, change30: 10 },
     ]);
+    expect(rows.changeSince).toBeNull();
+  });
+
+  it('fait partir de 0 un plan absent de la mesure de départ, même après 30 jours (#726)', () => {
+    const measure = (day: string, byPlan: Record<string, number>): StorageMeasure => ({
+      day,
+      totalBytes: 100,
+      byService: { mail: 100, onedrive: 0, sharepoint: 0, other: 0 },
+      byPlan,
+    });
+    const rows = storageBreakdown(
+      [measure('2026-10-31', {}), measure(TODAY, { late: 40 })],
+      [{ id: 'late', name: 'Plan récent' }],
+    );
+    expect(rows.changeSince).toBeNull();
+    // Le plan a pris 40 à « Autres données » : la somme des variations reste 0.
+    expect(rows.plans).toEqual([
+      { planId: 'late', name: 'Plan récent', bytes: 40, change30: 40 },
+      { planId: null, name: null, bytes: 60, change30: -40 },
+    ]);
   });
 
   it('garde la ligne d’un plan absent de la dernière mesure, au volume inconnu, à sa place (#700)', () => {
@@ -178,7 +199,7 @@ describe('storageBreakdown', () => {
     ]);
   });
 
-  it('ne donne aucune variation sur 30 jours tant que les mesures n’y remontent pas (#724)', () => {
+  it('donne la variation depuis la première mesure tant qu’elles ne remontent pas à 30 jours (#726)', () => {
     const measure = (day: string, a: number): StorageMeasure => ({
       day,
       totalBytes: a + 5,
@@ -189,10 +210,13 @@ describe('storageBreakdown', () => {
       [measure('2026-11-26', 60), measure(TODAY, 100)],
       [{ id: 'a', name: 'Plan A' }],
     );
-    expect(rows.services[0]).toEqual({ service: 'mail', bytes: 100, change30: null });
+    expect(rows.changeSince).toBe('2026-11-26');
+    expect(rows.services[0]).toEqual({ service: 'mail', bytes: 100, change30: 40 });
+    // Rien n'a changé : 0, pas « — ».
+    expect(rows.services[3]).toEqual({ service: 'other', bytes: 5, change30: 0 });
     expect(rows.plans).toEqual([
-      { planId: 'a', name: 'Plan A', bytes: 100, change30: null },
-      { planId: null, name: null, bytes: 5, change30: null },
+      { planId: 'a', name: 'Plan A', bytes: 100, change30: 40 },
+      { planId: null, name: null, bytes: 5, change30: 0 },
     ]);
   });
 });
@@ -202,6 +226,15 @@ describe('textes', () => {
     expect(plain(storageBytesText(2.62 * TO))).toBe('2,62 To');
     expect(plain(storageBytesText(940 * GO))).toBe('940 Go');
     expect(plain(storageBytesText(4.5 * GO))).toBe('4,5 Go');
+    // Une variation garde une décimale sous 100 Go (#726).
+    expect(plain(signedBytesText(12.6 * GO))).toBe('+12,6 Go');
+    expect(plain(signedBytesText(180 * GO))).toBe('+180 Go');
+    expect(plain(signedBytesText(10 * GO))).toBe('+10 Go');
+    expect(plain(signedBytesText(99.94 * GO))).toBe('+99,9 Go');
+    expect(plain(signedBytesText(100 * GO))).toBe('+100 Go');
+    expect(plain(signedBytesText(-12.6 * GO))).toBe('-12,6 Go');
+    expect(plain(signedBytesText(-5 * GO))).toBe('-5 Go');
+    expect(plain(signedBytesText(0))).toBe('+0 Mo');
     expect(plain(percentText(81.9))).toBe('82 %');
     expect(plain(percentText(99.7))).toBe('99 %');
   });
