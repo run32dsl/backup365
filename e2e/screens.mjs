@@ -217,11 +217,20 @@ export async function reachSiteSummary(page, site, scope, ...names) {
   await page.getByText('Étape 3 sur 3').waitFor();
 }
 
-/** Sources des exécutions simulées : des boîtes de la démo, que `/api/mailboxes` nomme (#674). */
+/**
+ * Sources des exécutions simulées, toutes distinctes : les 5 boîtes de la démo, que
+ * `/api/mailboxes` nomme (#674), puis ses 3 sites, comme la « Couverture du tenant » (#710).
+ * Une exécution ne regroupe jamais deux fois la même source (`groupRuns`).
+ */
 const DEMO_SOURCES = [
   'marc.lefevre@exemple.fr',
   'claire.durand@exemple.fr',
   'sophie.bernard@exemple.fr',
+  'direction.administrative.rh@filiale-europe-centrale.exemple.fr',
+  'paul.moreau@exemple.fr',
+  'site-equipe-commerciale',
+  'site-ressources-humaines',
+  'site-projet-atelier',
 ];
 
 /**
@@ -247,11 +256,17 @@ async function homeAs(page, { plans, runs, lateBackups = [] }) {
   const runItems = recentFirst.flatMap((r, i) => {
     const plan = plans.findIndex((p) => p.name === r.plan);
     const done = r.result !== 'running';
-    return Array.from({ length: r.sources ?? 1 }, (_, s) => ({
+    const sources = r.sources ?? 1;
+    if (sources > DEMO_SOURCES.length) {
+      throw new Error(
+        `homeAs : l'exécution de « ${r.plan} » demande ${sources} sources, il n'y a que ${DEMO_SOURCES.length} identifiants fictifs distincts (DEMO_SOURCES)`,
+      );
+    }
+    return Array.from({ length: sources }, (_, s) => ({
       id: 1000 - i * 10 - s,
       planId: `plan-${plan}`,
       planName: r.plan,
-      itemId: DEMO_SOURCES[s % DEMO_SOURCES.length],
+      itemId: DEMO_SOURCES[s],
       startedAt: at(r.minutesAgo, 5).toISOString(),
       finishedAt: done ? at(r.minutesAgo, 45).toISOString() : null,
       durationMs: done ? 40_000 : null,
