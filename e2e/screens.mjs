@@ -2359,6 +2359,8 @@ export const SCREENS = [
       await page.getByRole('radio', { name: '90 jours' }).check();
       await page.getByText('Voir les mesures en tableau').click();
       await page.getByRole('table', { name: 'Mesures quotidiennes' }).waitFor();
+      // Ouvert, le lien dit « Masquer » (#726).
+      await page.getByText('Masquer les mesures en tableau').waitFor();
     },
   },
   {

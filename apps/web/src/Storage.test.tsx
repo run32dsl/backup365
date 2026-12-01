@@ -1,4 +1,4 @@
-import type { StorageForecast } from '@backup365/core';
+import { storageBreakdown, type StorageForecast, type StorageMeasure } from '@backup365/core';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { navEntries, screenFor } from './app/routing.js';
@@ -49,6 +49,7 @@ const view = (f: StorageForecast | null): StorageView => ({
     { planId: 'p1', name: 'Messagerie des services', bytes: 1.1e12, change30: 6e10 },
     { planId: null, name: null, bytes: 1.52e12, change30: 1.2e11 },
   ],
+  changeSince: null,
 });
 
 const render = (f: StorageForecast | null | 'loading' | 'error') =>
@@ -151,7 +152,151 @@ describe('page Stockage', () => {
       threshold: null,
       availableFrom: '2026-12-04',
     });
-    expect(html.match(/Estimation disponible à partir du 04\/12\/2026\./gu)).toHaveLength(2);
+    expect(html).toContain('Disponible à partir du 04/12/2026.');
+    expect(html).toContain('Moyenne quotidienne et saturation estimées à partir du 04/12/2026.');
+    expect(html).not.toContain('Estimation disponible');
+    expect(html).toContain('+180 Go depuis le 31/10/2026');
+    // Une seule mesure : aucune variation observée, la note seule.
+    const single = plain(
+      renderToStaticMarkup(
+        <StorageContent
+          state={{
+            ...view({ ...forecast, growth30: null, saturation: null, availableFrom: '2026-12-06' }),
+            measures: [{ day: '2026-11-30', totalBytes: 2.62e12 }],
+          }}
+          period={30}
+          onPeriod={noop}
+          onRetry={noop}
+        />,
+      ),
+    );
+    expect(single).not.toContain('depuis le 30/11/2026</p>');
+    expect(single).toContain('Moyenne quotidienne et saturation estimées à partir du 06/12/2026.');
+  });
+
+  describe('cinq mesures de démo, du 27/11 au 01/12 (#726)', () => {
+    const GO = 1e9;
+    // Plan « Courrier » et « Autres données » ; « Messagerie Direction » créé après la mesure.
+    const measure = (day: string, mail: number, other: number): StorageMeasure => ({
+      day,
+      totalBytes: (mail + other) * GO,
+      byService: { mail: mail * GO, onedrive: 0, sharepoint: 0, other: other * GO },
+      byPlan: { p1: mail * GO },
+    });
+    const measures = [
+      measure('2026-11-27', 3, 0.4),
+      measure('2026-11-28', 4, 0.4),
+      measure('2026-11-29', 5.5, 0.4),
+      measure('2026-11-30', 7.2, 0.4),
+      measure('2026-12-01', 15.6, 0.4),
+    ];
+    const demo = (period: 30 | 90, measuresOpen = false) => {
+      const breakdown = storageBreakdown(measures, [
+        { id: 'p1', name: 'Courrier' },
+        { id: 'p2', name: 'Messagerie Direction' },
+      ]);
+      return plain(
+        renderToStaticMarkup(
+          <StorageContent
+            state={{
+              settings: { capacityBytes: 25e9, thresholdPct: 80 },
+              forecast: {
+                ...forecast,
+                measuredDay: '2026-12-01',
+                usedBytes: 16e9,
+                capacityBytes: 25e9,
+                percent: 64,
+                growth30: null,
+                growth90: null,
+                saturation: null,
+                threshold: null,
+                availableFrom: '2026-12-03',
+              },
+              measures: measures.map((m) => ({ day: m.day, totalBytes: m.totalBytes })),
+              ...breakdown,
+            }}
+            period={period}
+            onPeriod={noop}
+            onRetry={noop}
+            measuresOpen={measuresOpen}
+          />,
+        ),
+      );
+    };
+
+    it('les deux tableaux titrent « Depuis le 27/11 » et donnent une variation signée par ligne', () => {
+      const html = demo(30);
+      const headers = html.match(/<th scope="col"[^>]*>Depuis le 27\/11<\/th>/g);
+      expect(headers).toHaveLength(2);
+      expect(html).not.toContain('Sur 30 jours');
+      // Total des deux tableaux : +12,6 Go ; « Autres données », inchangé, « +0 Mo ».
+      expect(
+        html.match(/Total<\/strong><\/th><td[^>]*>16 Go<\/td><td[^>]*>\+12,6 Go<\/td>/g),
+      ).toHaveLength(2);
+      expect(html).toMatch(/Autres données<\/th><td[^>]*>400 Mo<\/td><td[^>]*>\+0 Mo<\/td>/);
+      // « — » reste réservé à la ligne non mesurée.
+      expect(html.match(/<td[^>]*>—<\/td>/g)).toHaveLength(1);
+      expect(html).toMatch(
+        /Messagerie Direction<\/th><td[^>]*><span class="cell-muted">non mesuré<\/span><\/td><td[^>]*>—<\/td>/,
+      );
+    });
+
+    it('« Croissance moyenne » donne la variation observée ; la saturation, sa date, une fois', () => {
+      const html = demo(30);
+      expect(html).toContain('<p class="storage-figure">+12,6 Go depuis le 27/11/2026</p>');
+      expect(html).toContain(
+        '<p class="storage-note">Moyenne quotidienne et saturation estimées à partir du 03/12/2026.</p>',
+      );
+      expect(html.match(/Disponible à partir du 03\/12\/2026\./g)).toHaveLength(1);
+      expect(html).not.toContain('Estimation disponible');
+    });
+
+    it('30 et 90 jours disent depuis quand les mesures existent', () => {
+      for (const period of [30, 90] as const) {
+        expect(demo(period)).toContain(
+          '<p id="storage-period-help" class="field-help">Mesures disponibles depuis le 27/11/2026.</p>',
+        );
+      }
+    });
+
+    it('le lien des mesures bascule entre « Voir » et « Masquer », avec aria-expanded', () => {
+      expect(demo(30)).toContain(
+        '<summary aria-expanded="false">Voir les mesures en tableau</summary>',
+      );
+      const open = demo(90, true);
+      expect(open).toContain('<details class="storage-measures" open="">');
+      expect(open).toContain(
+        '<summary aria-expanded="true">Masquer les mesures en tableau</summary>',
+      );
+    });
+
+    it('à partir de 30 jours de mesures : « Sur 30 jours », sans ligne sous « Période »', () => {
+      const long = storageBreakdown(
+        [measure('2026-10-31', 1, 0.4), ...measures],
+        [{ id: 'p1', name: 'Courrier' }],
+      );
+      expect(long.changeSince).toBeNull();
+      const html = plain(
+        renderToStaticMarkup(
+          <StorageContent
+            state={{
+              ...view(forecast),
+              ...long,
+              measures: [
+                { day: '2026-10-31', totalBytes: 1 },
+                { day: '2026-12-01', totalBytes: 2 },
+              ],
+            }}
+            period={30}
+            onPeriod={noop}
+            onRetry={noop}
+          />,
+        ),
+      );
+      expect(html.match(/<th scope="col"[^>]*>Sur 30 jours<\/th>/g)).toHaveLength(2);
+      expect(html).not.toContain('Depuis le');
+      expect(html).not.toContain('Mesures disponibles depuis');
+    });
   });
 
   it('mesure ancienne, chargement, erreur et vide', () => {

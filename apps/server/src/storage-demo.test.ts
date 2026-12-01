@@ -44,6 +44,7 @@ async function setup() {
   const body = res.json<{
     forecast: { usedBytes: number };
     measures: { day: string; totalBytes: number }[];
+    changeSince: string | null;
     services: { service: string; bytes: number; change30: number | null }[];
     plans: {
       planId: string | null;
@@ -64,9 +65,14 @@ describe('Stockage de démo, tiré des exécutions', () => {
     expect(body.measures.at(-1)!.day).toBe(utcDay(new Date(NOW)));
     const late = body.plans.find((p) => p.name === 'Messagerie Direction');
     expect(late).toMatchObject({ bytes: null, change30: null });
-    // Moins de 30 jours de mesures : aucune variation sur 30 jours.
-    expect(body.plans.every((p) => p.change30 === null)).toBe(true);
-    expect(body.services.every((s) => s.change30 === null)).toBe(true);
+    // Moins de 30 jours de mesures : variation depuis la première, chaque ligne mesurée (#726).
+    expect(body.changeSince).toBe(body.measures[0]!.day);
+    const growth = body.measures.at(-1)!.totalBytes - body.measures[0]!.totalBytes;
+    expect(growth).toBeGreaterThan(0);
+    const measured = body.plans.filter((p) => p.bytes !== null);
+    expect(measured.every((p) => p.change30 !== null)).toBe(true);
+    expect(measured.reduce((a, p) => a + p.change30!, 0)).toBe(growth);
+    expect(body.services.reduce((a, s) => a + s.change30!, 0)).toBe(growth);
   });
 
   it('donne à chaque plan le volume de ses copies, sans dépasser exécutions × taille source', async () => {

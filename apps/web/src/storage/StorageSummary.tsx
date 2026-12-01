@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import {
   STORAGE_LABELS,
   availableText,
+  estimatesFromText,
   levelTitle,
+  observedText,
   projectionText,
   staleText,
   thresholdLine,
@@ -46,9 +48,19 @@ function Card({ id, title, children }: { id: string; title: string; children: Re
   );
 }
 
-/** Les trois réponses en tête : occupation, croissance moyenne, saturation estimée. */
-export function StorageSummary({ forecast }: { forecast: StorageForecast }) {
+/**
+ * Les trois réponses en tête : occupation, croissance moyenne, saturation estimée. Sans
+ * estimation, « Croissance moyenne » donne la variation observée depuis `observed.day` (#726).
+ */
+export function StorageSummary({
+  forecast,
+  observed,
+}: {
+  forecast: StorageForecast;
+  observed?: { day: string; bytes: number };
+}) {
   const f = forecast;
+  const from = f.availableFrom ?? f.measuredDay;
   const capacity = f.capacityBytes;
   const level = f.level ? LEVEL_WORDS[f.level] : null;
   const threshold = thresholdLine(f.threshold, f.thresholdPct);
@@ -68,7 +80,12 @@ export function StorageSummary({ forecast }: { forecast: StorageForecast }) {
       </Card>
       <Card id="storage-growth" title={STORAGE_LABELS.growth}>
         {f.growth30 === null ? (
-          <p>{availableText(f.availableFrom ?? f.measuredDay)}</p>
+          <>
+            {observed && (
+              <p className="storage-figure">{observedText(observed.bytes, observed.day)}</p>
+            )}
+            <p className="storage-note">{estimatesFromText(from)}</p>
+          </>
         ) : (
           <>
             <p className="storage-figure">30 jours : {growthText(f.growth30)}</p>
@@ -80,7 +97,7 @@ export function StorageSummary({ forecast }: { forecast: StorageForecast }) {
         {capacity === null ? (
           <p>{STORAGE_LABELS.noCapacity}</p>
         ) : f.saturation === null ? (
-          <p>{availableText(f.availableFrom ?? f.measuredDay)}</p>
+          <p>{availableText(from)}</p>
         ) : (
           <>
             <p className="storage-figure">{projectionText(f.saturation)}</p>

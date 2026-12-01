@@ -1,5 +1,5 @@
 import { percentText, signedBytesText, storageBytesText, storageDayText } from '@backup365/core';
-import { SERVICE_LABELS, STORAGE_LABELS, type StorageView } from '../storage.js';
+import { SERVICE_LABELS, STORAGE_LABELS, changeHeader, type StorageView } from '../storage.js';
 import { DataTable, type Column } from '../ui/index.js';
 
 interface Row {
@@ -22,7 +22,7 @@ function sum(rows: readonly Row[]) {
   };
 }
 
-function columns(first: string): Column<Row>[] {
+function columns(first: string, change: string): Column<Row>[] {
   return [
     {
       key: 'label',
@@ -43,14 +43,24 @@ function columns(first: string): Column<Row>[] {
     },
     {
       key: 'change',
-      header: 'Sur 30 jours',
+      header: change,
       className: 'num nowrap',
       cell: (r) => (r.change30 === null ? '—' : signedBytesText(r.change30)),
     },
   ];
 }
 
-function BreakdownTable({ title, first, rows }: { title: string; first: string; rows: Row[] }) {
+function BreakdownTable({
+  title,
+  first,
+  change,
+  rows,
+}: {
+  title: string;
+  first: string;
+  change: string;
+  rows: Row[];
+}) {
   const all = [...rows, { key: 'total', label: STORAGE_LABELS.total, total: true, ...sum(rows) }];
   return (
     <section className="storage-table">
@@ -59,7 +69,7 @@ function BreakdownTable({ title, first, rows }: { title: string; first: string; 
         caption={title}
         hideCaption
         className="table-keep"
-        columns={columns(first)}
+        columns={columns(first, change)}
         rows={all}
         rowKey={(r) => r.key}
         rowClassName={(r) => (r.total ? 'row-total' : undefined)}
@@ -82,24 +92,36 @@ export function StorageTables({ view }: { view: StorageView }) {
     bytes: p.bytes,
     change30: p.change30,
   }));
+  // Moins de 30 jours de mesures : « Depuis le 27/11 », variation depuis la première (#726).
+  const change = changeHeader(view.changeSince);
   return (
     <div className="storage-tables">
-      <BreakdownTable title={STORAGE_LABELS.byService} first="Service" rows={services} />
-      <BreakdownTable title={STORAGE_LABELS.byPlan} first="Plan" rows={plans} />
+      <BreakdownTable
+        title={STORAGE_LABELS.byService}
+        first="Service"
+        change={change}
+        rows={services}
+      />
+      <BreakdownTable title={STORAGE_LABELS.byPlan} first="Plan" change={change} rows={plans} />
     </div>
   );
 }
 
 /**
  * « Voir les mesures en tableau » : toutes les valeurs du graphique, de la plus récente à la plus
- * ancienne. Deux ou trois colonnes sans action : reste un tableau sous 900 px (#692).
+ * ancienne. Deux ou trois colonnes sans action : reste un tableau sous 900 px (#692). Ouvert, le
+ * lien dit « Masquer les mesures en tableau » (#726).
  */
 export function MeasuresTable({
   points,
   capacity,
+  open = false,
+  onToggle,
 }: {
   points: readonly { day: string; totalBytes: number }[];
   capacity: number | null;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
 }) {
   const rows = [...points].reverse();
   const cols: Column<(typeof rows)[number]>[] = [
@@ -126,8 +148,14 @@ export function MeasuresTable({
     });
   }
   return (
-    <details className="storage-measures">
-      <summary>{STORAGE_LABELS.seeTable}</summary>
+    <details
+      className="storage-measures"
+      open={open}
+      onToggle={(e) => onToggle?.(e.currentTarget.open)}
+    >
+      <summary aria-expanded={open}>
+        {open ? STORAGE_LABELS.hideTable : STORAGE_LABELS.seeTable}
+      </summary>
       <DataTable
         caption="Mesures quotidiennes"
         className="table-keep"

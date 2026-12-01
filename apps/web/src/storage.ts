@@ -2,6 +2,7 @@ import {
   MAX_THRESHOLD_PCT,
   MIN_THRESHOLD_PCT,
   percentText,
+  signedBytesText,
   storageBytesText,
   storageDayText,
   type Projection,
@@ -32,6 +33,8 @@ export interface StorageView {
     planId: string | null;
     name: string | null;
   })[];
+  /** Jour de la première mesure tant que les mesures ne remontent pas à 30 jours (#726). */
+  changeSince: string | null;
 }
 
 /** Réponse de `GET /api/storage/alert` : un opérateur n'a que le niveau. */
@@ -58,6 +61,8 @@ export const STORAGE_LABELS = {
   remove: 'Retirer la capacité',
   seeUsage: 'Voir l’occupation du stockage',
   seeTable: 'Voir les mesures en tableau',
+  hideTable: 'Masquer les mesures en tableau',
+  change30: 'Sur 30 jours',
   retry: 'Réessayer',
   loading: 'Chargement du stockage…',
   empty: 'Aucune mesure pour l’instant. La première sera faite dans les 24 heures.',
@@ -95,9 +100,25 @@ export const SERVICE_LABELS: Record<StorageService, string> = {
   other: STORAGE_LABELS.other,
 };
 
-/** « Estimation disponible à partir du 04/12/2026. » */
+/** Carte « Croissance moyenne » sans estimation : « …estimées à partir du 03/12/2026. » (#726). */
+export const estimatesFromText = (day: string): string =>
+  `Moyenne quotidienne et saturation estimées à partir du ${storageDayText(day)}.`;
+
+/** Carte « Saturation estimée » sans estimation : « Disponible à partir du 03/12/2026. » */
 export const availableText = (day: string): string =>
-  `Estimation disponible à partir du ${storageDayText(day)}.`;
+  `Disponible à partir du ${storageDayText(day)}.`;
+
+/** « +12,6 Go depuis le 27/11/2026 » : variation observée depuis la première mesure. */
+export const observedText = (bytes: number, day: string): string =>
+  `${signedBytesText(bytes)} depuis le ${storageDayText(day)}`;
+
+/** En-tête de la variation des tableaux : « Depuis le 27/11 » tant qu'il manque 30 jours. */
+export const changeHeader = (since: string | null): string =>
+  since === null ? STORAGE_LABELS.change30 : `Depuis le ${storageDayText(since).slice(0, 5)}`;
+
+/** Sous « Période » quand l'historique est plus court : « Mesures disponibles depuis le … ». */
+export const measuresSinceText = (day: string): string =>
+  `Mesures disponibles depuis le ${storageDayText(day)}.`;
 
 /** « Dernière mesure le 27/11/2026. Prévenez l’exploitant du serveur. » */
 export const staleText = (day: string): string =>

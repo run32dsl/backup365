@@ -182,8 +182,9 @@ export function storageForecast(
 export interface StorageRow {
   bytes: number;
   /**
-   * Variation depuis la plus ancienne mesure des 30 derniers jours ; `null` si absent alors, ou
-   * tant que les mesures ne remontent pas à 30 jours.
+   * Variation depuis la plus ancienne mesure des 30 derniers jours (la première de toutes tant
+   * qu'elles ne remontent pas à 30 jours) ; absent de cette mesure, on part de 0. `null` : ligne
+   * non mesurée.
    */
   change30: number | null;
 }
@@ -198,7 +199,8 @@ export interface PlanStorageRow extends Omit<StorageRow, 'bytes'> {
  * Un plan absent de la dernière mesure (créé depuis) garde sa ligne, au volume inconnu (`null`),
  * et ne compte pas dans « Autres données ». Les plans inconnus (supprimés) rejoignent « Autres
  * données » (`planId: null`), qui reçoit aussi ce qu'aucun plan ne couvre. Tant que les mesures
- * ne remontent pas à 30 jours, aucune variation sur 30 jours (`null`, « — »).
+ * ne remontent pas à 30 jours, la variation part de la première, dont `changeSince` donne le jour
+ * (« Depuis le 27/11 », #726) ; ensuite `changeSince` vaut `null` (« Sur 30 jours »).
  */
 export function storageBreakdown(
   measures: readonly StorageMeasure[],
@@ -206,16 +208,18 @@ export function storageBreakdown(
 ): {
   services: (StorageRow & { service: StorageService })[];
   plans: (PlanStorageRow & { planId: string | null; name: string | null })[];
+  /** Jour de la première mesure tant que les mesures ne remontent pas à 30 jours ; sinon `null`. */
+  changeSince: string | null;
 } {
   const recent = measuresWithin(measures, FORECAST_WINDOW_DAYS);
   const first = recent[0];
   const last = recent.at(-1);
-  if (!first || !last) return { services: [], plans: [] };
-  // Mesures trop récentes : la variation ne dirait que la croissance depuis la première (#724).
+  if (!first || !last) return { services: [], plans: [], changeSince: null };
+  // Mesures trop récentes : la variation part de la première, et l'en-tête le dit (#726).
   const earliest = Math.min(...measures.map((m) => dayNumber(m.day)));
   const full = earliest <= dayNumber(last.day) - FORECAST_WINDOW_DAYS;
-  const change = (now: number, before: number | undefined) =>
-    !full || before === undefined ? null : now - before;
+  // Absent de la mesure de départ (plan créé depuis) : il n'occupait rien, il part de 0.
+  const change = (now: number, before: number | undefined) => now - (before ?? 0);
   const services = STORAGE_SERVICES.map((service) => ({
     service,
     bytes: last.byService[service] ?? 0,
@@ -243,6 +247,7 @@ export function storageBreakdown(
         change30: change(others(last), others(first)),
       },
     ],
+    changeSince: full ? null : first.day,
   };
 }
 
@@ -263,9 +268,19 @@ export function storageBytesText(bytes: number): string {
   return `${decimal(bytes / 1e6, 0)}${NBSP}Mo`;
 }
 
-/** `+60 Go`, `-5 Go`, `+0 Mo`. */
-export const signedBytesText = (bytes: number): string =>
-  `${bytes < 0 ? '-' : '+'}${storageBytesText(Math.abs(bytes))}`;
+/**
+ * `+180 Go`, `+12,6 Go`, `-5 Go`, `+0 Mo` : une variation garde une décimale sous 100 Go, sinon
+ * « +13 Go » cacherait l'écart entre deux mesures proches (#726).
+ */
+export function signedBytesText(bytes: number): string {
+  const abs = Math.abs(bytes);
+  const sign = bytes < 0 ? '-' : '+';
+  if (abs >= 1e10 && abs < 1e11) {
+    const go = (abs / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+    return `${sign}${go}${NBSP}Go`;
+  }
+  return `${sign}${storageBytesText(abs)}`;
+}
 
 /** `+6 Go/jour` (au Go près), `+450 Mo/jour` sous 1 Go. */
 export function growthText(bytesPerDay: number): string {

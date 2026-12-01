@@ -71,6 +71,9 @@ composant s'y ajoute avec ses tests de comportement.
   il reste un tableau, en-têtes visibles, nombres alignés à droite sur une ligne (`num nowrap`),
   nom qui passe à la ligne dans sa colonne. « Mesures quotidiennes » laisse ses en-têtes passer
   à la ligne pour tenir à 390 px, et garde chaque date sur une ligne. Une ligne de total (`row-total`) a son libellé en gras et un trait supérieur marqué.
+  Une colonne de variation est signée (« +12,6 Go », « +0 Mo » si rien n'a changé) et son
+  en-tête dit depuis quand elle compte : « Sur 30 jours », ou « Depuis le 27/11 » (première
+  mesure) tant que l'historique est plus court. « — » est réservé à une ligne non mesurée (#726).
   Une exécution est datée par son début sur tous les écrans : « Dernière exécution (UTC) » des
   Plans de protection et d'État des sources, titre du bandeau d'échec, Accueil, Activités. Une
   sauvegarde l'est par le début de l'exécution qui l'a produite : dans État des sources,
@@ -84,6 +87,14 @@ composant s'y ajoute avec ses tests de comportement.
   `--muted` « Plan « … » : échec le … UTC, boîte sauvegardée ensuite par « … ». » (l'échec reste
   dans « Plans en retard ou en échec »). Sans réussite postérieure, elle est « En échec » et
   « Dernière sauvegarde (UTC) » donne sa dernière réussite, ou « — » s'il n'y en a jamais eu.
+- **Stockage** (Sources › Stockage) : la page ne se contredit pas, cartes, courbe et tableaux
+  lisent les mêmes mesures. Tant qu'il manque des mesures pour estimer, « Croissance moyenne »
+  donne la variation observée (« +12,6 Go depuis le 27/11/2026 », dès deux mesures), puis en
+  `--muted` « Moyenne quotidienne et saturation estimées à partir du 03/12/2026. » ;
+  « Saturation estimée » dit seulement « Disponible à partir du 03/12/2026. ». Sous « Période »,
+  si l'historique est plus court que la période choisie, l'aide du groupe (`--muted`) dit
+  « Mesures disponibles depuis le 27/11/2026. ». Le lien des mesures bascule entre « Voir les
+  mesures en tableau » et « Masquer les mesures en tableau », avec `aria-expanded` (#726).
 - **Actions d'une ligne** (`.button-row.row-actions`) : au bureau (dès 900 px), une grille de
   deux colonnes de largeur égale ; en carte (mobile), une action par rangée sauf la dernière
   paire. Plans de protection : « Lancer maintenant » seul en haut, puis « Modifier » et
