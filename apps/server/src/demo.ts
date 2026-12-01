@@ -467,11 +467,14 @@ export function demoAuditEvents(now: number, planId?: string): AuditEvent[] {
     { at: at(146), actor: 'admin-demo', action: 'auth.logout', resource: 'session' },
     { at: at(100), actor: 'operateur-demo', action: 'auth.login', resource: 'session' },
     {
+      // Recherche sans boîte identifiée (entrée ancienne, ou filtre sur une boîte non indexée).
+      // Seules des ressources que le serveur inscrit figurent ici : sinon le journal et le
+      // dossier de conformité divergent (issue #722).
       at: at(99.8),
       actor: 'operateur-demo',
       action: 'list.view',
-      resource: 'mailboxes',
-      count: DEMO_MAILBOXES.length,
+      resource: 'mail.search',
+      count: 5,
     },
     {
       at: at(99.7),
